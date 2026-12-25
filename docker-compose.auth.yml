@@ -1,0 +1,5 @@
+services:
+  hk-chronobuild:
+    volumes:
+      - ./deploy/auth-enabled.inc:/etc/nginx/auth.inc:ro
+      - ./.htpasswd:/etc/nginx/.htpasswd:ro

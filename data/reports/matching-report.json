@@ -1,0 +1,245 @@
+{
+  "generatedAt": "2026-12-23T02:22:18.642440+00:00",
+  "crsForMatching": "EPSG:2326",
+  "coverageBbox": [
+    22.14,
+    113.8,
+    22.58,
+    114.46
+  ],
+  "totalAgeRecordsTerritory": 51354,
+  "ageRecordsInCoverageBbox": 51354,
+  "totalFootprints": 341639,
+  "sharedIdOverlapCount": 0,
+  "matchedBySharedId": 0,
+  "matchedByContainment": 48298,
+  "matchedByProximity": 1132,
+  "matchedAgeRecordsInBbox": 49430,
+  "unmatchedAgeRecordsInBbox": 1924,
+  "ambiguousAgeRecords": 1018,
+  "conflictingYearAgeRecords": 1014,
+  "matchedFootprints": 46903,
+  "ambiguousFootprints": 408,
+  "footprintsWithoutAge": 294328,
+  "footprintsWithHeight": 235827,
+  "matchRateInBboxPct": 96.3,
+  "highConfidenceCount": 46165,
+  "highConfidenceRateInBboxPct": 89.9,
+  "confidenceBreakdownInBbox": {
+    "high": 46165,
+    "medium": 2960,
+    "ambiguous": 1014,
+    "unknown": 910,
+    "low": 305
+  },
+  "examples": {
+    "highConfidence": [
+      {
+        "id": "5216949",
+        "nameEn": null,
+        "addressEn": "CHEUNG SHA DD 332 LOT 710 LANTAU ISLAND",
+        "permitYear": 1984,
+        "buildingType": "Tower",
+        "heightMeters": 11.1,
+        "matchMethod": "point-in-polygon",
+        "matchConfidence": "high"
+      },
+      {
+        "id": "5216950",
+        "nameEn": null,
+        "addressEn": "CHEUNG SHA DD 332 LOT 710 LANTAU ISLAND",
+        "permitYear": 1984,
+        "buildingType": "Tower",
+        "heightMeters": 10.3,
+        "matchMethod": "point-in-polygon",
+        "matchConfidence": "high"
+      },
+      {
+        "id": "5240508",
+        "nameEn": "Discovery Bay Tunnel Building PWPT Substation",
+        "addressEn": "DISCOVERY BAY NORTH DEVELOPMENT DISCOVERY BAY STT CX1333 LANTAU ISLAND",
+        "permitYear": 2000,
+        "buildingType": "Tower",
+        "heightMeters": 4.9,
+        "matchMethod": "point-in-polygon",
+        "matchConfidence": "high"
+      },
+      {
+        "id": "5250757",
+        "nameEn": null,
+        "addressEn": "BLK A TUI MIN HOI CLP S4413 SAI KUNG",
+        "permitYear": 1966,
+        "buildingType": "Tower",
+        "heightMeters": 12.0,
+        "matchMethod": "point-in-polygon",
+        "matchConfidence": "high"
+      },
+      {
+        "id": "6047248",
+        "nameEn": "Riverwalk Block 7",
+        "addressEn": "RIVERWALK BLOCK 7 DD 4 MW 726 MUI WO",
+        "permitYear": 2015,
+        "buildingType": "Tower",
+        "heightMeters": 6.0,
+        "matchMethod": "point-in-polygon",
+        "matchConfidence": "high"
+      }
+    ],
+    "proximity": [
+      {
+        "id": "6036552",
+        "nameEn": null,
+        "addressEn": "CHEK LAP KOK CLKL 1 RP AND THE EXTENSION THERETO LANTAU ISLAND",
+        "permitYear": 2015,
+        "buildingType": "Tower",
+        "heightMeters": 10.0,
+        "matchMethod": "verified-proximity",
+        "matchConfidence": "low"
+      },
+      {
+        "id": "2060503",
+        "nameEn": "Kensington Green Block A",
+        "addressEn": "8 KA SIU CLOSE KENSINGTON GREEN BLK A",
+        "permitYear": 2000,
+        "buildingType": "Tower",
+        "heightMeters": 11.8,
+        "matchMethod": "verified-proximity",
+        "matchConfidence": "low"
+      },
+      {
+        "id": "5107763",
+        "nameEn": null,
+        "addressEn": "16 BIG WAVE BAY RD",
+        "permitYear": 1948,
+        "buildingType": "Tower",
+        "heightMeters": 3.2,
+        "matchMethod": "verified-proximity",
+        "matchConfidence": "medium"
+      },
+      {
+        "id": "5147763",
+        "nameEn": "Huen Wing Ming Building",
+        "addressEn": "YA QUN LODGE THE CHINESE UNIVERSITY OF HONG KONG MA LIU SHUI SHA TIN",
+        "permitYear": 1989,
+        "buildingType": "Tower",
+        "heightMeters": 6.6,
+        "matchMethod": "verified-proximity",
+        "matchConfidence": "medium"
+      },
+      {
+        "id": "6056660",
+        "nameEn": null,
+        "addressEn": "11 GRAMPIAN RD",
+        "permitYear": 2016,
+        "buildingType": "Tower",
+        "heightMeters": 30.2,
+        "matchMethod": "verified-proximity",
+        "matchConfidence": "low"
+      }
+    ],
+    "ambiguous": [
+      {
+        "id": "5080408",
+        "nameEn": null,
+        "addressEn": "SHATIN RACECOURSE ADMINISTRATION BUILDING THE HONG KONG JOCKEY CLUB 6001 TAI PO RD SHA TIN",
+        "permitYear": 1979,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "ambiguous"
+      },
+      {
+        "id": "8809",
+        "nameEn": null,
+        "addressEn": "22/26 AUSTIN AVE AUSTIN TOWER",
+        "permitYear": 1983,
+        "buildingType": "Podium",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "ambiguous"
+      },
+      {
+        "id": "8886",
+        "nameEn": null,
+        "addressEn": "152 AUSTIN RD AUSTIN TOWER(PHASE II)",
+        "permitYear": 1983,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "ambiguous"
+      },
+      {
+        "id": "10721",
+        "nameEn": null,
+        "addressEn": "103 AUSTIN RD TAK SUN SCHOOL",
+        "permitYear": 2000,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "ambiguous"
+      },
+      {
+        "id": "33270",
+        "nameEn": null,
+        "addressEn": "48 CAMERON RD CHINA INSURANCE BUILDING",
+        "permitYear": 1989,
+        "buildingType": "Podium",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "ambiguous"
+      }
+    ],
+    "unmatched": [
+      {
+        "id": "5426243",
+        "nameEn": null,
+        "addressEn": "PHASES 8 OF A COMMERCIAL DEVELOPMENT DISCOVERY BAY N DD 352 LOT 385 RP AND THE EXTENSION THERETO LANTAU ISLAND",
+        "permitYear": 2009,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "unknown"
+      },
+      {
+        "id": "6020808",
+        "nameEn": null,
+        "addressEn": "CARPARK PAK KONG DD 217 LOT 1199 SAI KUNG",
+        "permitYear": 2014,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "unknown"
+      },
+      {
+        "id": "6073370",
+        "nameEn": null,
+        "addressEn": "SAVANNAH TOWER 3A, 3B & 3C 3 CHI SHIN ST",
+        "permitYear": 2017,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "unknown"
+      },
+      {
+        "id": "14301",
+        "nameEn": null,
+        "addressEn": "3 CAMERON RD BODYNITS BUILDING",
+        "permitYear": 1997,
+        "buildingType": "Podium",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "unknown"
+      },
+      {
+        "id": "45925",
+        "nameEn": null,
+        "addressEn": "KWUN LUNG LAU TRANSFORMER ROOM B 20 LUNG WAH ST",
+        "permitYear": 1968,
+        "buildingType": "Tower",
+        "heightMeters": null,
+        "matchMethod": "unmatched",
+        "matchConfidence": "unknown"
+      }
+    ]
+  }
+}

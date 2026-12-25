@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-23T02:25:43.075441+00:00",
+  "project": "HK ChronoBuild (香港樓齡時光機)",
+  "sources": {
+    "buildingsDepartment": {
+      "name": "Building information and age records (BDBIAR)",
+      "nameZh": "樓宇資料及樓齡紀錄",
+      "provider": "Buildings Department, HKSAR",
+      "providerZh": "香港特別行政區政府屋宇署",
+      "datasetPage": "https://data.gov.hk/en-data/dataset/hk-bd-opendata-building-information",
+      "downloadUrl": "https://static.csdi.gov.hk/csdi-webpage/download/0e55c533715b5da3ae0ca6e6024e90b4/csv",
+      "downloadedAt": "2026-12-21T18:59:12.259053+00:00",
+      "csvSha256": "67f2608c43e3f9e82ec9d81d7be0439b359b084c0fd6431882256e337b456436",
+      "recordCount": 51354
+    },
+    "landsDepartment": {
+      "name": "Building (3D Footprints & Heights)",
+      "nameZh": "建築物（平面圖及高度）",
+      "provider": "Lands Department, HKSAR",
+      "providerZh": "香港特別行政區政府地政總署",
+      "datasetPage": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-landsd-building",
+      "portalUrl": "https://portal.csdi.gov.hk/geoportal/?datasetId=landsd_rcd_1637211194312_35158&lang=en",
+      "region": "full",
+      "bbox": [
+        22.14,
+        113.8,
+        22.58,
+        114.46
+      ],
+      "downloadedAt": "2026-12-23T02:16:17.193907+00:00",
+      "featureCount": 341639
+    },
+    "rvd": {
+      "name": "Names of Buildings (Current & 2020–2026 Archive)",
+      "nameZh": "樓宇名稱（現行及 2020–2026 歷史檔案）",
+      "provider": "Rating and Valuation Department, HKSAR",
+      "providerZh": "香港特別行政區政府差餉物業估價署",
+      "datasetPage": "https://data.gov.hk/en-data/dataset/hk-rvd-tsinfo_rvd-names-of-buildings",
+      "urbanUrl": "https://www.rvd.gov.hk/datagovhk/bnb-u.xml",
+      "ntUrl": "https://www.rvd.gov.hk/datagovhk/bnb-nt.xml",
+      "downloadedAt": "2026-12-23T02:22:41.007548+00:00",
+      "recordCount": 20104,
+      "archiveYears": [
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024",
+        "2025",
+        "2026"
+      ]
+    }
+  },
+  "files": {
+    "points": {
+      "name": "buildings-points.geojson",
+      "bytes": 8271454
+    },
+    "details": {
+      "name": "building-details.json",
+      "bytes": 37846415
+    },
+    "search": {
+      "name": "search-index.json",
+      "bytes": 12851547
+    },
+    "footprints3d": {
+      "name": "buildings-3d.pmtiles",
+      "bytes": 41183961
+    }
+  }
+}

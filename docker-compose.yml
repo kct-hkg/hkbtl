@@ -1,0 +1,11 @@
+services:
+  hk-chronobuild:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hk-chronobuild
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - /var/www/certbot:/var/www/certbot:ro

@@ -1,0 +1,290 @@
+{
+  "generatedAt": "2026-12-23T02:24:23.238153+00:00",
+  "totalRecords": 51354,
+  "rvdMeta": {
+    "downloadedAt": "2026-12-23T02:22:41.007548+00:00",
+    "currentRecordCount": 20104,
+    "urbanCurrentUrl": "https://www.rvd.gov.hk/datagovhk/bnb-u.xml",
+    "ntCurrentUrl": "https://www.rvd.gov.hk/datagovhk/bnb-nt.xml",
+    "archiveYears": [
+      "2020",
+      "2021",
+      "2022",
+      "2023",
+      "2024",
+      "2025",
+      "2026"
+    ],
+    "archiveTimestamps": {
+      "urban": [
+        "20200101-0933",
+        "20210130-0938",
+        "20220201-1007",
+        "20230131-1003",
+        "20240801-1002",
+        "20250501-0247",
+        "20260130-1218"
+      ],
+      "nt": [
+        "20200101-0933",
+        "20210130-0938",
+        "20220201-1007",
+        "20230201-0932",
+        "20240801-0957",
+        "20250501-0228",
+        "20260130-1211"
+      ]
+    },
+    "archiveFailures": 0
+  },
+  "rvdCurrentKeysZh": 11412,
+  "rvdCurrentKeysEn": 11926,
+  "rvdMatchedRecords": 22214,
+  "recordsWithFormerNames": 17294,
+  "rvdArchiveFormerEvents": 303,
+  "bdLegacyFormerCandidates": 10561,
+  "stalePodiumsFixed": 3852,
+  "podiumFormerApplied": 197,
+  "examples": [
+    {
+      "id": "6073708",
+      "permitYear": 2017,
+      "nameEn": "The Pier Hotel",
+      "nameZh": null,
+      "nameSource": "rvd",
+      "addressEn": "PAK SHA WAN DD 210 LOT 535",
+      "formerNames": [
+        {
+          "nameEn": "THE PIER",
+          "nameZh": null,
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    },
+    {
+      "id": "134074",
+      "permitYear": 1970,
+      "nameEn": "Harbour City The Marco Polo Hongkong Hotel",
+      "nameZh": "海港城馬哥孛羅香港酒店",
+      "nameSource": "rvd",
+      "addressEn": "THE MARCO POLO HONG KONG HOTEL ARCADE 3 CANTON RD",
+      "formerNames": [
+        {
+          "nameEn": "Marco Polo Hongkong Hotel",
+          "nameZh": "馬哥孛羅香港酒店",
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    },
+    {
+      "id": "465456",
+      "permitYear": 1992,
+      "nameEn": "Smiling Shau Kei Wan Plaza Tower I",
+      "nameZh": "天悅筲箕灣廣場第一座",
+      "nameSource": "landsd",
+      "addressEn": "LAI MAN COURT BLK 1 SHAUKEIWAN PLAZA 17 NAM HONG ST",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "天悅筲箕灣廣場 麗文苑",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1904390",
+      "permitYear": 1982,
+      "nameEn": "Admiralty Heights",
+      "nameZh": "愛都閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS ADMIRALTY HEIGHTS BLK A 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園愛都閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1904685",
+      "permitYear": 1982,
+      "nameEn": "Beverley Heights",
+      "nameZh": "碧華閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS BEVERLEY HEIGHTS BLK B 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園碧華閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1904815",
+      "permitYear": 1982,
+      "nameEn": "Carmel Heights",
+      "nameZh": "嘉美閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS CARMEL HEIGHTS BLK C 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園嘉美閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1904948",
+      "permitYear": 1982,
+      "nameEn": "Dominion Heights",
+      "nameZh": "明麗閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS DOMINION HEIGHTS BLK D 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園明麗閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1905322",
+      "permitYear": 1982,
+      "nameEn": "Estoril Heights",
+      "nameZh": "雅仕閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS ESTORIL HEIGHTS BLK E 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園雅仕閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1905537",
+      "permitYear": 1982,
+      "nameEn": "Fontana Heights",
+      "nameZh": "富儷閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS FONTANA HEIGHTS BLK F 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園富儷閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1905664",
+      "permitYear": 1982,
+      "nameEn": "Grenville Heights",
+      "nameZh": "嘉蘭閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS GRENVILLE HEIGHTS BLK G 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園嘉蘭閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "1906308",
+      "permitYear": 1982,
+      "nameEn": "Hoover Heights",
+      "nameZh": "豪華閣",
+      "nameSource": "landsd",
+      "addressEn": "BELAIR GARDENS HOOVER HEIGHTS BLK H 52 TAI CHUNG KIU RD",
+      "formerNames": [
+        {
+          "nameEn": null,
+          "nameZh": "富豪花園豪華閣",
+          "period": null,
+          "source": "bd-record"
+        }
+      ]
+    },
+    {
+      "id": "2060503",
+      "permitYear": 2000,
+      "nameEn": "Kensington Green",
+      "nameZh": "嘉兆軒",
+      "nameSource": "rvd",
+      "addressEn": "8 KA SIU CLOSE KENSINGTON GREEN BLK A",
+      "formerNames": [
+        {
+          "nameEn": "Kensington Green Block A",
+          "nameZh": "嘉兆軒Ａ座",
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    },
+    {
+      "id": "5304175",
+      "permitYear": 2002,
+      "nameEn": "The Hillgrove",
+      "nameZh": "漣山",
+      "nameSource": "rvd",
+      "addressEn": "THE HILLGROVE ALDER BLK A1 9 TSING FAT LANE",
+      "formerNames": [
+        {
+          "nameEn": "Alder Block 1",
+          "nameZh": null,
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    },
+    {
+      "id": "5304176",
+      "permitYear": 2002,
+      "nameEn": "The Hillgrove",
+      "nameZh": "漣山",
+      "nameSource": "rvd",
+      "addressEn": "THE HILLGROVE ALDER BLK A2 9 TSING FAT LANE",
+      "formerNames": [
+        {
+          "nameEn": "Alder Block 2",
+          "nameZh": null,
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    },
+    {
+      "id": "5304178",
+      "permitYear": 2002,
+      "nameEn": "The Hillgrove",
+      "nameZh": "漣山",
+      "nameSource": "rvd",
+      "addressEn": "THE HILLGROVE ALDER BLK A4 9 TSING FAT LANE",
+      "formerNames": [
+        {
+          "nameEn": "Alder Block 5",
+          "nameZh": null,
+          "period": null,
+          "source": "landsd-podium"
+        }
+      ]
+    }
+  ]
+}

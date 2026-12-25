@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# Deploy HK ChronoBuild static assets to Amazon S3 + Amazon CloudFront.
+#
+# Features:
+#   - Pre-compresses JS/CSS/JSON/GeoJSON/SVG/HTML with gzip -9 and sets Content-Encoding: gzip
+#   - Uploads buildings-3d.pmtiles RAW (uncompressed) so HTTP 206 byte-Range requests work cleanly
+#   - Sets immutable 1-year caching on /assets/*, 7-day caching on /data/details/*,
+#     1-day caching on /data/*, and no-cache on /index.html (uploaded last)
+#   - Invalidates CloudFront edge cache for updated entrypoints and manifests
+#
+# Usage:
+#   export S3_BUCKET="hk-chronobuild-static"
+#   export CLOUDFRONT_DISTRIBUTION_ID="E1234567890ABC"
+#   ./deploy/deploy-s3-cloudfront.sh
+#
+# Options:
+#   --bucket <name>            Target S3 bucket (overrides $S3_BUCKET)
+#   --distribution-id <id>     CloudFront distribution ID (overrides $CLOUDFRONT_DISTRIBUTION_ID)
+#   --profile <aws-profile>    AWS CLI named profile (optional)
+#   --skip-build               Skip `npm run build` and use existing web/dist/
+#   --invalidate-all           Invalidate `/*` on CloudFront instead of core entrypoints only
+#   --dry-run                  Preview S3 uploads and skip CloudFront invalidation
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB_DIR="${ROOT_DIR}/web"
+DIST_DIR="${WEB_DIR}/dist"
+
+BUCKET="${S3_BUCKET:-}"
+DIST_ID="${CLOUDFRONT_DISTRIBUTION_ID:-}"
+AWS_PROFILE_ARG=()
+SKIP_BUILD=0
+INVALIDATE_ALL=0
+DRY_RUN=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --bucket)
+      BUCKET="${2:-}"
+      shift 2
+      ;;
+    --distribution-id)
+      DIST_ID="${2:-}"
+      shift 2
+      ;;
+    --profile)
+      AWS_PROFILE_ARG=(--profile "${2:-}")
+      shift 2
+      ;;
+    --skip-build)
+      SKIP_BUILD=1
+      shift
+      ;;
+    --invalidate-all)
+      INVALIDATE_ALL=1
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    -h|--help)
+      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ -z "${BUCKET}" ]]; then
+  echo "ERROR: S3 bucket not specified. Pass --bucket <name> or set S3_BUCKET." >&2
+  exit 1
+fi
+
+if ! command -v aws >/dev/null 2>&1; then
+  echo "ERROR: AWS CLI ('aws') is not installed or not on PATH." >&2
+  exit 1
+fi
+
+if [[ "${SKIP_BUILD}" -eq 0 ]]; then
+  echo "[deploy-s3] Building frontend bundle (web/dist)..."
+  npm --prefix "${WEB_DIR}" run build
+fi
+
+if [[ ! -f "${DIST_DIR}/index.html" ]]; then
+  echo "ERROR: ${DIST_DIR}/index.html not found. Run without --skip-build first." >&2
+  exit 1
+fi
+
+if [[ ! -d "${DIST_DIR}/data/details" ]]; then
+  echo "ERROR: ${DIST_DIR}/data/details/ not found. Run the Python pipeline export first." >&2
+  exit 1
+fi
+
+STAGE_DIR="$(mktemp -d -t hkcb-s3-stage-XXXXXX)"
+cleanup() {
+  rm -rf "${STAGE_DIR}"
+}
+trap cleanup EXIT
+
+echo "[deploy-s3] Staging assets and pre-compressing text/JSON/GeoJSON with gzip -9..."
+cp -a "${DIST_DIR}/." "${STAGE_DIR}/"
+
+# Remove any stale monolithic file if present
+rm -f "${STAGE_DIR}/data/building-details.json"
+
+# Pre-compress text/code/data assets IN PLACE so S3 object keys keep normal extensions
+# while serving Content-Encoding: gzip (PMTiles is intentionally excluded for Range requests).
+while IFS= read -r -d '' file; do
+  gzip -9 -c "${file}" > "${file}.tmp.gz"
+  mv "${file}.tmp.gz" "${file}"
+done < <(find "${STAGE_DIR}" -type f \( \
+  -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.geojson' -o -name '*.svg' -o -name '*.html' \
+\) -print0)
+
+DRY_FLAG=()
+if [[ "${DRY_RUN}" -eq 1 ]]; then
+  DRY_FLAG=(--dryrun)
+  echo "[deploy-s3] DRY-RUN MODE — no objects will be uploaded or invalidated."
+fi
+
+aws_s3() {
+  aws "${AWS_PROFILE_ARG[@]}" s3 "$@" "${DRY_FLAG[@]}"
+}
+
+# 1. Immutable hashed JS & CSS bundles (1 year)
+echo "[deploy-s3] Uploading /assets/* (JS/CSS, gzip, 1-year immutable cache)..."
+aws_s3 sync "${STAGE_DIR}/assets/" "s3://${BUCKET}/assets/" \
+  --exclude "*" --include "*.js" \
+  --content-type "application/javascript; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "public, max-age=31536000, immutable"
+
+aws_s3 sync "${STAGE_DIR}/assets/" "s3://${BUCKET}/assets/" \
+  --exclude "*" --include "*.css" \
+  --content-type "text/css; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "public, max-age=31536000, immutable"
+
+aws_s3 sync "${STAGE_DIR}/assets/" "s3://${BUCKET}/assets/" \
+  --exclude "*.js" --exclude "*.css" \
+  --cache-control "public, max-age=31536000, immutable" \
+  --delete
+
+# 2. 256 sharded building detail JSON files (7-day cache, gzip)
+echo "[deploy-s3] Uploading /data/details/* (256 shards, gzip, 7-day cache)..."
+aws_s3 sync "${STAGE_DIR}/data/details/" "s3://${BUCKET}/data/details/" \
+  --exclude "*" --include "*.json" \
+  --content-type "application/json; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "public, max-age=604800" \
+  --delete
+
+# 3. Core JSON & GeoJSON manifests/indices (1-day cache, gzip)
+echo "[deploy-s3] Uploading /data/*.json and /data/*.geojson (gzip, 1-day cache)..."
+aws_s3 sync "${STAGE_DIR}/data/" "s3://${BUCKET}/data/" \
+  --exclude "*" --include "*.json" --exclude "details/*" \
+  --content-type "application/json; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "public, max-age=86400"
+
+aws_s3 sync "${STAGE_DIR}/data/" "s3://${BUCKET}/data/" \
+  --exclude "*" --include "*.geojson" \
+  --content-type "application/geo+json; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "public, max-age=86400"
+
+# 4. 3D PMTiles archive — MUST remain raw/uncompressed for HTTP 206 byte-Range requests
+if [[ -f "${STAGE_DIR}/data/buildings-3d.pmtiles" ]]; then
+  echo "[deploy-s3] Uploading /data/buildings-3d.pmtiles (raw binary for Range requests, 1-day cache)..."
+  aws_s3 cp "${STAGE_DIR}/data/buildings-3d.pmtiles" "s3://${BUCKET}/data/buildings-3d.pmtiles" \
+    --content-type "application/octet-stream" \
+    --cache-control "public, max-age=86400"
+fi
+
+# 5. Any root static icons / SVGs (excluding index.html, assets/, data/)
+if find "${STAGE_DIR}" -maxdepth 1 -type f -name '*.svg' | grep -q .; then
+  aws_s3 sync "${STAGE_DIR}/" "s3://${BUCKET}/" \
+    --exclude "*" --include "*.svg" --exclude "assets/*" --exclude "data/*" \
+    --content-type "image/svg+xml" \
+    --content-encoding "gzip" \
+    --cache-control "public, max-age=86400"
+fi
+
+aws_s3 sync "${STAGE_DIR}/" "s3://${BUCKET}/" \
+  --exclude "index.html" --exclude "*.svg" --exclude "assets/*" --exclude "data/*" \
+  --cache-control "public, max-age=86400"
+
+# 6. Upload index.html LAST with no-cache so clients always fetch fresh asset hashes
+echo "[deploy-s3] Uploading /index.html (gzip, no-cache)..."
+aws_s3 cp "${STAGE_DIR}/index.html" "s3://${BUCKET}/index.html" \
+  --content-type "text/html; charset=utf-8" \
+  --content-encoding "gzip" \
+  --cache-control "no-cache, no-store, must-revalidate"
+
+# 7. CloudFront cache invalidation
+if [[ -n "${DIST_ID}" ]]; then
+  if [[ "${DRY_RUN}" -eq 1 ]]; then
+    echo "[deploy-s3] DRY-RUN: would invalidate CloudFront distribution ${DIST_ID}."
+  else
+    if [[ "${INVALIDATE_ALL}" -eq 1 ]]; then
+      PATHS=("/*")
+    else
+      PATHS=(
+        "/"
+        "/index.html"
+        "/data/statistics.json"
+        "/data/market-stats.json"
+        "/data/metadata.json"
+        "/data/search-index.json"
+        "/data/buildings-points.geojson"
+      )
+    fi
+    echo "[deploy-s3] Creating CloudFront invalidation on ${DIST_ID} (${#PATHS[@]} paths)..."
+    aws "${AWS_PROFILE_ARG[@]}" cloudfront create-invalidation \
+      --distribution-id "${DIST_ID}" \
+      --paths "${PATHS[@]}" \
+      --query 'Invalidation.{Id:Id,Status:Status}' \
+      --output table
+  fi
+else
+  echo "[deploy-s3] Note: CLOUDFRONT_DISTRIBUTION_ID not set — skipped CloudFront invalidation."
+fi
+
+echo "[deploy-s3] Done! S3 bucket s3://${BUCKET} is up to date."

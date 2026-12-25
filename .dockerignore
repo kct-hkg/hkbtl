@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.htpasswd
+data/raw
+data/processed
+pipeline/.venv
+web/node_modules
+web/dist
+**/__pycache__
+.pytest_cache
+tests

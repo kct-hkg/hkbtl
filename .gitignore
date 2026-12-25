@@ -1,0 +1,43 @@
+# Raw & intermediate geospatial data (reproducible via pipeline)
+data/raw/
+data/processed/
+
+# Large generated web data bundles (reproducible via `python -m pipeline.run`)
+web/public/data/buildings-3d.pmtiles
+web/public/data/buildings-3d.geojson
+web/public/data/buildings-points.geojson
+web/public/data/building-details.json
+web/public/data/details/
+web/public/data/search-index.json
+
+# Python
+pipeline/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node / Vite
+node_modules/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+.htpasswd
+*.pem
+*.key
+
+# OS & editor
+.DS_Store
+*.log
+*.swp
+.vscode/
+.idea/
+
+# Test artifacts
+playwright-report/
+test-results/

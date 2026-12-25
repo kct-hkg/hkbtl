@@ -1,0 +1,16 @@
+{
+  "name": "hk-chronobuild",
+  "private": true,
+  "version": "0.1.0",
+  "description": "HK ChronoBuild (香港樓齡時光機) — Interactive 2D/3D Hong Kong Building Age Time Machine",
+  "scripts": {
+    "pipeline": "pipeline/.venv/bin/python -m pipeline.run --stage all",
+    "pipeline:test": "pipeline/.venv/bin/pytest pipeline/tests -v",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "preview": "npm --prefix web run preview",
+    "typecheck": "npm --prefix web run typecheck",
+    "test": "npm --prefix web run test"
+  },
+  "license": "MIT"
+}
