@@ -9,7 +9,7 @@
 #   - Invalidates CloudFront edge cache for updated entrypoints and manifests
 #
 # Usage:
-#   export S3_BUCKET="hk-chronobuild-static"
+#   export S3_BUCKET="hkbtl-static"
 #   export CLOUDFRONT_DISTRIBUTION_ID="E1234567890ABC"
 #   ./deploy/deploy-s3-cloudfront.sh
 #
@@ -208,6 +208,7 @@ if [[ -n "${DIST_ID}" ]]; then
       PATHS=(
         "/"
         "/index.html"
+        "/og-image.png"
         "/data/statistics.json"
         "/data/market-stats.json"
         "/data/metadata.json"
