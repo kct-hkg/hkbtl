@@ -77,6 +77,8 @@
   "matchLow": "Low (within 5 m)",
   "matchAmbiguous": "Ambiguous (unassigned)",
   "matchUnmatched": "Unmatched 3D footprint",
+  "matchPodiumLinked": "Medium (linked via podium)",
+  "matchTowerPodiumCorrected": "Medium (tower/podium aligned)",
   "birthTitle": "What did Hong Kong look like when you were born?",
   "birthSubtitle": "Enter your birth year to jump back to Hong Kong's surviving building records.",
   "birthGo": "Time Travel →",

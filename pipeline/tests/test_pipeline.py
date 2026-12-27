@@ -175,6 +175,240 @@ class TestSpatialMatching:
         assert pd.isna(conflict_fp["permitYear"])
         assert report["ambiguousFootprints"] == 1
 
+    def test_swapped_tower_podium_labels_ifc2_pattern(self, tmp_path: Path) -> None:
+        # Podium surrounds Tower; BD swaps Tower/Podium labels (Mall labeled Tower, IFC2 labeled Podium)
+        poly_podium = Polygon([
+            (114.1575, 22.2845), (114.1600, 22.2845),
+            (114.1600, 22.2860), (114.1575, 22.2860),
+        ])
+        poly_tower = Polygon([
+            (114.1590, 22.2850), (114.1596, 22.2850),
+            (114.1596, 22.2856), (114.1590, 22.2856),
+        ])
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["fp_pod", "fp_ifc2"],
+                "landsdBuildingId": pd.array([251270, 239374], dtype="Int64"),
+                "blockType": ["Podium", "Tower"],
+                "nameEn": ["International Finance Centre", "Two International Finance Centre"],
+                "nameZh": ["國際金融中心", "國際金融中心二期"],
+                "baseElevation": [5.0, 29.7],
+                "roofElevation": [45.6, 408.2],
+                "heightMeters": [40.6, 378.5],
+                "storeys": pd.array([6, pd.NA], dtype="Int64"),
+                "areaSqm": [25000.0, 3500.0],
+            },
+            geometry=[poly_podium, poly_tower],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "5241876", "blockId": "5241876", "buildingType": "Tower", "permitYear": 2003,
+                "usageEn": "Office/Commercial", "districtEn": "Central & Western",
+                "addressEn": "8 FINANCE ST INTERNATIONAL FINANCE CENTRE MALL",
+                "addressZh": "金融街8號 國際金融中心商場",
+                "latitude": 22.2855, "longitude": 114.1583,
+            },
+            {
+                "id": "5241877", "blockId": "5241877", "buildingType": "Podium", "permitYear": 2003,
+                "usageEn": "Office/Commercial", "districtEn": "Central & Western",
+                "addressEn": "8 FINANCE ST TWO INTERNATIONAL FINANCE CENTRE",
+                "addressZh": "金融街8號 國際金融中心二期",
+                "latitude": 22.2853, "longitude": 114.1593,
+            },
+        ])
+        matched_rec, matched_fps, report = match_buildings(
+            records, fps,
+            coverage_bbox=(22.284, 114.157, 22.287, 114.161),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        t_fp = matched_fps[matched_fps["footprintId"] == "fp_ifc2"].iloc[0]
+        p_fp = matched_fps[matched_fps["footprintId"] == "fp_pod"].iloc[0]
+        assert t_fp["matchedRecordId"] == "5241877"
+        assert t_fp["permitYear"] == 2003
+        assert t_fp["matchMethod"] == "swapped-type-containment"
+        assert p_fp["matchedRecordId"] == "5241876"
+        assert p_fp["permitYear"] == 2003
+        assert matched_rec[matched_rec["id"] == "5241877"].iloc[0]["footprintId"] == "fp_ifc2"
+        assert matched_rec[matched_rec["id"] == "5241877"].iloc[0]["heightMeters"] == 378.5
+        assert pd.isna(matched_rec[matched_rec["id"] == "5241877"].iloc[0]["storeys"])
+        assert matched_rec[matched_rec["id"] == "5241876"].iloc[0]["footprintId"] == "fp_pod"
+        assert matched_rec[matched_rec["id"] == "5241876"].iloc[0]["heightMeters"] == 40.6
+        assert matched_rec[matched_rec["id"] == "5241876"].iloc[0]["storeys"] == 6
+        assert report["swappedTypeTowerFootprints"] == 1
+
+    def test_offset_tower_on_podium_and_donut_cutout(self, tmp_path: Path) -> None:
+        # Case A: Overlapping podium with both BD Podium and offset BD Tower point -> rerouted, podium keeps own BD rec
+        pod_a = Polygon([(114.160, 22.280), (114.162, 22.280), (114.162, 22.282), (114.160, 22.282)])
+        tow_a = Polygon([(114.1605, 22.2805), (114.1610, 22.2805), (114.1610, 22.2810), (114.1605, 22.2810)])
+
+        # Case B: Donut podium wrapping around Tower (0 overlap area, BD Tower point inside podium adjacent to tower)
+        tow_b = Polygon([(114.1705, 22.2805), (114.1710, 22.2805), (114.1710, 22.2810), (114.1705, 22.2810)])
+        pod_b = Polygon(
+            [(114.1700, 22.2800), (114.1715, 22.2800), (114.1715, 22.2815), (114.1700, 22.2815)],
+            holes=[list(tow_b.exterior.coords)],
+        )
+
+        # Case C: Single BD Tower record on podium (no separate BD Podium record) -> tower-linked-podium
+        pod_c = Polygon([(114.180, 22.280), (114.182, 22.280), (114.182, 22.282), (114.180, 22.282)])
+        tow_c = Polygon([(114.1805, 22.2805), (114.1810, 22.2805), (114.1810, 22.2810), (114.1805, 22.2810)])
+
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["pod_a", "tow_a", "pod_b", "tow_b", "pod_c", "tow_c"],
+                "landsdBuildingId": pd.array([1, 2, 3, 4, 5, 6], dtype="Int64"),
+                "blockType": ["Podium", "Tower", "Podium", "Tower", "Podium", "Tower"],
+                "nameEn": [
+                    "Grand Central", "Grand Central Tower 1",
+                    "Harbour Grand Hong Kong", "Harbour Grand Hong Kong",
+                    "Manhattan Place", "Manhattan Place",
+                ],
+                "nameZh": ["凱滙", "凱滙第1座", "港島海逸君綽酒店", "港島海逸君綽酒店", "曼克頓廣場", "曼克頓廣場"],
+                "baseElevation": [5.0, 20.0, 5.0, 5.0, 5.0, 20.0],
+                "roofElevation": [25.0, 146.6, 25.0, 164.5, 25.0, 166.1],
+                "heightMeters": [20.0, 126.6, 20.0, 159.5, 20.0, 146.1],
+                "storeys": pd.array([4, 40, 4, 42, 4, 41], dtype="Int64"),
+                "areaSqm": [20000.0, 2500.0, 18000.0, 2000.0, 20000.0, 2500.0],
+            },
+            geometry=[pod_a, tow_a, pod_b, tow_b, pod_c, tow_c],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "a_pod", "blockId": "a_pod", "buildingType": "Podium", "permitYear": 2020,
+                "usageEn": "Residential/Composite", "districtEn": "Kwun Tong",
+                "addressEn": "33 HIP WO ST GRAND CENTRAL PODIUM", "addressZh": "協和街33號 凱滙平台",
+                "latitude": 22.2802, "longitude": 114.1602,
+            },
+            {
+                "id": "a_tow", "blockId": "a_tow", "buildingType": "Tower", "permitYear": 2020,
+                "usageEn": "Residential/Composite", "districtEn": "Kwun Tong",
+                "addressEn": "DOMESTIC BLOCK (TOWER 1) 33 HIP WO ST GRAND CENTRAL", "addressZh": "協和街33號 凱滙第1座",
+                "latitude": 22.28047, "longitude": 114.16075,  # just outside tow_a on pod_a
+            },
+            {
+                "id": "b_pod", "blockId": "b_pod", "buildingType": "Podium", "permitYear": 2008,
+                "usageEn": "Office/Commercial", "districtEn": "Eastern",
+                "addressEn": "23 OIL ST HARBOUR GRAND HONG KONG", "addressZh": "油街23號 港島海逸君綽酒店",
+                "latitude": 22.2802, "longitude": 114.1702,
+            },
+            {
+                "id": "b_tow", "blockId": "b_tow", "buildingType": "Tower", "permitYear": 2008,
+                "usageEn": "Office/Commercial", "districtEn": "Eastern",
+                "addressEn": "23 OIL ST HARBOUR GRAND HONG KONG", "addressZh": "油街23號 港島海逸君綽酒店",
+                "latitude": 22.28049, "longitude": 114.17075,  # inside donut podium just touching tow_b
+            },
+            {
+                "id": "c_tow", "blockId": "c_tow", "buildingType": "Tower", "permitYear": 2008,
+                "usageEn": "Office/Commercial", "districtEn": "Kwun Tong",
+                "addressEn": "23 WANG TAI RD MANHATTAN PLACE", "addressZh": "宏泰道23號 曼克頓廣場",
+                "latitude": 22.2804, "longitude": 114.1807,
+            },
+        ])
+        matched_rec, matched_fps, report = match_buildings(
+            records, fps,
+            coverage_bbox=(22.279, 114.159, 22.283, 114.183),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        assert matched_fps[matched_fps["footprintId"] == "tow_a"].iloc[0]["matchMethod"] == "podium-tower-reroute"
+        assert matched_fps[matched_fps["footprintId"] == "pod_a"].iloc[0]["matchedRecordId"] == "a_pod"
+        assert matched_fps[matched_fps["footprintId"] == "tow_b"].iloc[0]["matchMethod"] == "podium-tower-reroute"
+        assert matched_fps[matched_fps["footprintId"] == "pod_b"].iloc[0]["matchedRecordId"] == "b_pod"
+        assert matched_fps[matched_fps["footprintId"] == "tow_c"].iloc[0]["matchMethod"] == "podium-tower-reroute"
+        assert matched_fps[matched_fps["footprintId"] == "pod_c"].iloc[0]["matchMethod"] == "tower-linked-podium"
+        assert matched_rec[matched_rec["id"] == "c_tow"].iloc[0]["footprintId"] == "tow_c"
+        assert report["reroutedTowerFootprints"] == 3
+        assert report["towerLinkedPodiumFootprints"] == 1
+
+    def test_podium_inheritance_and_multiphase_guard(self, tmp_path: Path) -> None:
+        # Estate 1: Single-year podium with agreeing sibling tower -> unmatched Tower 1 inherits 2006
+        pod_1 = Polygon([(114.190, 22.310), (114.192, 22.310), (114.192, 22.312), (114.190, 22.312)])
+        tow_1a = Polygon([(114.1902, 22.3102), (114.1907, 22.3102), (114.1907, 22.3107), (114.1902, 22.3107)])
+        tow_1b = Polygon([(114.1912, 22.3102), (114.1917, 22.3102), (114.1917, 22.3107), (114.1912, 22.3107)])
+
+        # Estate 2: Multi-phase podium with unrelated tower name -> must stay unmatched!
+        pod_2 = Polygon([(114.200, 22.310), (114.202, 22.310), (114.202, 22.312), (114.200, 22.312)])
+        tow_2 = Polygon([(114.2005, 22.3105), (114.2010, 22.3105), (114.2010, 22.3110), (114.2005, 22.3110)])
+
+        # Estate 3: Podium with conflicting sibling tower year -> unmatched Tower 3 must stay unmatched!
+        pod_3 = Polygon([(114.210, 22.310), (114.212, 22.310), (114.212, 22.312), (114.210, 22.312)])
+        tow_3_sib = Polygon([(114.2102, 22.3102), (114.2107, 22.3102), (114.2107, 22.3107), (114.2102, 22.3107)])
+        tow_3_unm = Polygon([(114.2112, 22.3102), (114.2117, 22.3102), (114.2117, 22.3107), (114.2112, 22.3107)])
+
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["pod_1", "tow_1a", "tow_1b", "pod_2", "tow_2", "pod_3", "tow_3_sib", "tow_3_unm"],
+                "landsdBuildingId": pd.array([11, 12, 13, 21, 22, 31, 32, 33], dtype="Int64"),
+                "blockType": ["Podium", "Tower", "Tower", "Podium", "Tower", "Podium", "Tower", "Tower"],
+                "nameEn": [
+                    "Grand Waterfront", "Grand Waterfront Tower 1", "Grand Waterfront Tower 3",
+                    "The LOHAS", "Park Seasons Tower 2A",
+                    "Mega Estate", "Mega Estate Tower 2", "Mega Estate Tower 1",
+                ],
+                "nameZh": ["翔龍灣", "翔龍灣第1座", "翔龍灣第3座", "康城商場", "日出康城第2A座", "大型屋苑", "大型屋苑第2座", "大型屋苑第1座"],
+                "baseElevation": [5.0] * 8,
+                "roofElevation": [25.0, 150.0, 150.0, 30.0, 195.0, 25.0, 140.0, 140.0],
+                "heightMeters": [20.0, 145.0, 145.0, 25.0, 190.0, 20.0, 135.0, 135.0],
+                "storeys": pd.array([4, 40, 40, 5, 50, 4, 38, 38], dtype="Int64"),
+                "areaSqm": [20000.0, 2000.0, 2000.0, 20000.0, 2000.0, 20000.0, 2000.0, 2000.0],
+            },
+            geometry=[pod_1, tow_1a, tow_1b, pod_2, tow_2, pod_3, tow_3_sib, tow_3_unm],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "p1", "blockId": "p1", "buildingType": "Podium", "permitYear": 2006,
+                "usageEn": "Residential/Composite", "districtEn": "Kowloon City",
+                "addressEn": "38 SAN MA TAU ST GRAND WATERFRONT PLAZA", "addressZh": "新碼頭街38號 翔龍灣廣場",
+                "latitude": 22.3115, "longitude": 114.1910,
+            },
+            {
+                "id": "t1b", "blockId": "t1b", "buildingType": "Tower", "permitYear": 2006,
+                "usageEn": "Residential/Composite", "districtEn": "Kowloon City",
+                "addressEn": "38 SAN MA TAU ST GRAND WATERFRONT TOWER 3", "addressZh": "新碼頭街38號 翔龍灣第3座",
+                "latitude": 22.31045, "longitude": 114.19145,
+            },
+            {
+                "id": "p2", "blockId": "p2", "buildingType": "Podium", "permitYear": 2019,
+                "usageEn": "Office/Commercial", "districtEn": "Sai Kung",
+                "addressEn": "1 LOHAS PARK RD THE LOHAS", "addressZh": "康城路1號 康城商場",
+                "latitude": 22.3115, "longitude": 114.2010,
+            },
+            {
+                "id": "p3", "blockId": "p3", "buildingType": "Podium", "permitYear": 2015,
+                "usageEn": "Residential/Composite", "districtEn": "Sha Tin",
+                "addressEn": "1 MEGA RD MEGA ESTATE PODIUM", "addressZh": "大型路1號 大型屋苑平台",
+                "latitude": 22.3115, "longitude": 114.2110,
+            },
+            {
+                "id": "t3s", "blockId": "t3s", "buildingType": "Tower", "permitYear": 2018,
+                "usageEn": "Residential/Composite", "districtEn": "Sha Tin",
+                "addressEn": "1 MEGA RD MEGA ESTATE TOWER 2", "addressZh": "大型路1號 大型屋苑第2座",
+                "latitude": 22.31045, "longitude": 114.21045,
+            },
+        ])
+        _matched_rec, matched_fps, report = match_buildings(
+            records, fps,
+            coverage_bbox=(22.309, 114.189, 22.313, 114.213),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        t1a_fp = matched_fps[matched_fps["footprintId"] == "tow_1a"].iloc[0]
+        assert t1a_fp["matchMethod"] == "podium-inherited"
+        assert t1a_fp["permitYear"] == 2006
+        assert t1a_fp["matchedRecordId"] == "p1"
+        assert matched_fps[matched_fps["footprintId"] == "tow_2"].iloc[0]["matchMethod"] == "unmatched"
+        assert matched_fps[matched_fps["footprintId"] == "tow_3_unm"].iloc[0]["matchMethod"] == "unmatched"
+        assert report["podiumInheritedTowerFootprints"] == 1
+
 
 class TestStatistics:
     def test_statistics_sums_match(self, tmp_path: Path) -> None:
@@ -341,6 +575,48 @@ class TestNameEnrichment:
         former3 = json.loads(r3["formerNamesJson"])
         assert any(f["nameEn"] == "MASSMUTUAL TOWER" and f["source"] == "landsd-podium" for f in former3)
         assert report["stalePodiumsFixed"] == 1
+
+    def test_podium_inherited_tower_keeps_own_name(self, tmp_path: Path) -> None:
+        from pipeline.enrich_names import enrich_building_names
+
+        records = pd.DataFrame(
+            {
+                "id": ["p1"],
+                "permitYear": pd.array([2006], dtype="Int64"),
+                "addressEn": ["38 SAN MA TAU ST GRAND WATERFRONT PLAZA"],
+                "addressZh": ["新碼頭街38號 翔龍灣廣場"],
+                "nameEn": ["Grand Waterfront Plaza"],
+                "nameZh": ["翔龍灣廣場"],
+                "footprintId": ["pod_1"],
+            }
+        )
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["pod_1", "tow_1a"],
+                "blockType": ["Podium", "Tower"],
+                "matchedRecordId": ["p1", "p1"],
+                "nameEn": ["Grand Waterfront Plaza", "Grand Waterfront Tower 1"],
+                "nameZh": ["翔龍灣廣場", "翔龍灣第1座"],
+                "dateStamp": [None, None],
+            },
+            geometry=[
+                Polygon([(114.190, 22.310), (114.192, 22.310), (114.192, 22.312), (114.190, 22.312)]),
+                Polygon([(114.195, 22.315), (114.196, 22.315), (114.196, 22.316), (114.195, 22.316)]),
+            ],
+            crs=CRS_WGS84,
+        )
+        _rec, enriched_fps, _rep = enrich_building_names(
+            records,
+            footprints_gdf=fps,
+            snapshots=[("current", [])],
+            rvd_meta={"archiveYears": []},
+            output_records_parquet=tmp_path / "rec.parquet",
+            output_footprints_parquet=tmp_path / "fp.parquet",
+            report_path=tmp_path / "name-report.json",
+        )
+        assert enriched_fps is not None
+        assert enriched_fps[enriched_fps["footprintId"] == "tow_1a"].iloc[0]["nameEn"] == "Grand Waterfront Tower 1"
+        assert enriched_fps[enriched_fps["footprintId"] == "tow_1a"].iloc[0]["nameZh"] == "翔龍灣第1座"
 
 
 class TestMarketDataPipeline:

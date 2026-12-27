@@ -40,7 +40,13 @@ function formerSourceLabel(lang: Language, src: FormerNameSource, period?: strin
   return period ? `${base} · ${period}` : base;
 }
 
-function matchLabel(lang: Language, mc: MatchConfidence): string {
+function matchLabel(lang: Language, mc: MatchConfidence, method?: string | null): string {
+  if (method === 'podium-inherited' || method === 'tower-linked-podium') {
+    return t(lang, 'matchPodiumLinked');
+  }
+  if (method === 'swapped-type-containment' || method === 'podium-tower-reroute') {
+    return t(lang, 'matchTowerPodiumCorrected');
+  }
   switch (mc) {
     case 'high':
       return t(lang, 'matchHigh');
@@ -389,7 +395,7 @@ export function BuildingPanel({
           )}
           <div className="detail-row">
             <span className="detail-key">{t(language, 'matchLabel')}</span>
-            <span className="detail-val">{matchLabel(language, fp.matchConfidence)}</span>
+            <span className="detail-val">{matchLabel(language, fp.matchConfidence, fp.matchMethod)}</span>
           </div>
         </div>
 
@@ -407,22 +413,37 @@ export function BuildingPanel({
 
   if (!detail) return null;
 
+  const fp = selectedFootprintFallback;
+  const isSecondaryFp = Boolean(fp && detail.footprintId && fp.fid !== detail.footprintId);
+  const displayNameEn = isSecondaryFp && fp?.nameEn ? fp.nameEn : detail.nameEn;
+  const displayNameZh = isSecondaryFp && fp?.nameZh ? fp.nameZh : detail.nameZh;
+  const displayBlockType =
+    fp?.blockType ??
+    (detail.matchMethod === 'swapped-type-containment' ? 'Tower' : detail.buildingType);
+  const displayHeight = isSecondaryFp ? fp!.heightMeters : detail.heightMeters;
+  const displayBaseElev = isSecondaryFp ? fp!.baseElevation : detail.baseElevation;
+  const displayRoofElev = isSecondaryFp ? fp!.roofElevation : detail.roofElevation;
+  const displayStoreys = isSecondaryFp ? fp!.storeys : detail.storeys;
+  const displayMatchConf = isSecondaryFp ? fp!.matchConfidence : detail.matchConfidence;
+  const displayMatchMethod = (isSecondaryFp ? fp!.matchMethod : detail.matchMethod) ?? fp?.matchMethod ?? null;
+  const displayFormerNames = isSecondaryFp ? undefined : detail.formerNames;
+
   const title =
     language === 'zh-HK'
-      ? detail.nameZh || detail.addressZh || detail.nameEn || detail.addressEn || detail.id
-      : detail.nameEn || detail.addressEn || detail.nameZh || detail.addressZh || detail.id;
+      ? displayNameZh || detail.addressZh || displayNameEn || detail.addressEn || detail.id
+      : displayNameEn || detail.addressEn || displayNameZh || detail.addressZh || detail.id;
   const subtitle =
     language === 'zh-HK'
-      ? detail.nameEn || (detail.nameZh ? detail.addressZh : detail.addressEn) || ''
-      : detail.nameZh || (detail.nameEn ? detail.addressEn : detail.addressZh) || '';
+      ? displayNameEn || (displayNameZh ? detail.addressZh : detail.addressEn) || ''
+      : displayNameZh || (displayNameEn ? detail.addressEn : detail.addressZh) || '';
   const yearColor = getYearColor(detail.permitYear, colorblindPalette);
   const showRvdSource =
     detail.nameSource === 'rvd' ||
-    Boolean(detail.formerNames?.some((f) => f.source === 'rvd-archive'));
+    Boolean(displayFormerNames?.some((f) => f.source === 'rvd-archive'));
 
   const tpsMatch = matchTpsEstate(marketStats, {
-    nameEn: detail.nameEn,
-    nameZh: detail.nameZh,
+    nameEn: displayNameEn,
+    nameZh: displayNameZh,
     addressEn: detail.addressEn,
     addressZh: detail.addressZh,
     lat: detail.lat,
@@ -461,11 +482,11 @@ export function BuildingPanel({
         </div>
       </div>
 
-      {detail.formerNames && detail.formerNames.length > 0 && (
+      {displayFormerNames && displayFormerNames.length > 0 && (
         <div className="former-names-box" aria-label={t(language, 'formerNamesLabel')}>
           <div className="former-names-title">{t(language, 'formerNamesLabel')}</div>
           <div className="former-names-list">
-            {detail.formerNames.map((fn, idx) => {
+            {displayFormerNames.map((fn, idx) => {
               const label =
                 language === 'zh-HK'
                   ? [fn.nameZh, fn.nameEn].filter(Boolean).join(' · ')
@@ -505,31 +526,31 @@ export function BuildingPanel({
         <div className="detail-row">
           <span className="detail-key">{t(language, 'typeLabel')}</span>
           <span className="detail-val">
-            {detail.buildingType === 'Tower'
+            {displayBlockType === 'Tower'
               ? t(language, 'typeTower')
-              : detail.buildingType === 'Podium'
+              : displayBlockType === 'Podium'
                 ? t(language, 'typePodium')
-                : detail.buildingType ?? '—'}
+                : displayBlockType ?? '—'}
           </span>
         </div>
         <div className="detail-row">
           <span className="detail-key">{t(language, 'heightLabel')}</span>
           <span className="detail-val mono">
-            {detail.heightMeters !== null ? `${detail.heightMeters.toFixed(1)} m` : t(language, 'heightUnavailable')}
+            {displayHeight !== null ? `${displayHeight.toFixed(1)} m` : t(language, 'heightUnavailable')}
           </span>
         </div>
-        {detail.baseElevation !== null && detail.roofElevation !== null && (
+        {displayBaseElev !== null && displayRoofElev !== null && (
           <div className="detail-row">
             <span className="detail-key">{t(language, 'elevationLabel')}</span>
             <span className="detail-val mono">
-              {detail.baseElevation.toFixed(1)} – {detail.roofElevation.toFixed(1)} m
+              {displayBaseElev.toFixed(1)} – {displayRoofElev.toFixed(1)} m
             </span>
           </div>
         )}
-        {detail.storeys !== null && (
+        {displayStoreys !== null && (
           <div className="detail-row">
             <span className="detail-key">{t(language, 'storeysLabel')}</span>
-            <span className="detail-val mono">{detail.storeys}</span>
+            <span className="detail-val mono">{displayStoreys}</span>
           </div>
         )}
         <div className="detail-row">
@@ -544,10 +565,10 @@ export function BuildingPanel({
           <span className="detail-key">{t(language, 'blockIdLabel')}</span>
           <span className="detail-val mono">{detail.blockId ?? detail.id}</span>
         </div>
-        {detail.footprintId && (
+        {(detail.footprintId || isSecondaryFp) && (
           <div className="detail-row">
             <span className="detail-key">{t(language, 'matchLabel')}</span>
-            <span className="detail-val">{matchLabel(language, detail.matchConfidence)}</span>
+            <span className="detail-val">{matchLabel(language, displayMatchConf, displayMatchMethod)}</span>
           </div>
         )}
       </div>
@@ -559,8 +580,8 @@ export function BuildingPanel({
       )}
 
       <ExternalLinksCard
-        nameZh={detail.nameZh}
-        nameEn={detail.nameEn}
+        nameZh={displayNameZh}
+        nameEn={displayNameEn}
         addressZh={detail.addressZh}
         addressEn={detail.addressEn}
         language={language}

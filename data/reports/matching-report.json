@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T02:22:18.642440+00:00",
+  "generatedAt": "2026-12-27T17:56:45.368828+00:00",
   "crsForMatching": "EPSG:2326",
   "coverageBbox": [
     22.14,
@@ -12,25 +12,29 @@
   "totalFootprints": 341639,
   "sharedIdOverlapCount": 0,
   "matchedBySharedId": 0,
-  "matchedByContainment": 48298,
+  "matchedByContainment": 47869,
   "matchedByProximity": 1132,
+  "reroutedTowerFootprints": 409,
+  "swappedTypeTowerFootprints": 20,
+  "podiumInheritedTowerFootprints": 223,
+  "towerLinkedPodiumFootprints": 199,
   "matchedAgeRecordsInBbox": 49430,
   "unmatchedAgeRecordsInBbox": 1924,
   "ambiguousAgeRecords": 1018,
   "conflictingYearAgeRecords": 1014,
-  "matchedFootprints": 46903,
+  "matchedFootprints": 47555,
   "ambiguousFootprints": 408,
-  "footprintsWithoutAge": 294328,
+  "footprintsWithoutAge": 293676,
   "footprintsWithHeight": 235827,
   "matchRateInBboxPct": 96.3,
-  "highConfidenceCount": 46165,
+  "highConfidenceCount": 46145,
   "highConfidenceRateInBboxPct": 89.9,
   "confidenceBreakdownInBbox": {
-    "high": 46165,
-    "medium": 2960,
+    "high": 46145,
+    "medium": 2978,
     "ambiguous": 1014,
     "unknown": 910,
-    "low": 305
+    "low": 307
   },
   "examples": {
     "highConfidence": [

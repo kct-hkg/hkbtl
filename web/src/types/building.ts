@@ -196,6 +196,7 @@ export interface SelectedFootprintFallback {
   roofElevation: number | null;
   storeys: number | null;
   matchConfidence: MatchConfidence;
+  matchMethod?: string | null;
   lat: number;
   lng: number;
 }

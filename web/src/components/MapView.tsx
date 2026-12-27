@@ -311,10 +311,15 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         const id = typeof p.id === 'string' && p.id ? p.id : null;
         const detail = id ? detailsRef.current?.[id] : null;
         const lang = langRef.current;
+        const isPointLayer = lyr === LYR_POINTS;
         const title =
           (lang === 'zh-HK'
-            ? (detail?.nameZh || (p.nt as string | null) || detail?.addressZh || detail?.nameEn || detail?.addressEn)
-            : (detail?.nameEn || (p.ne as string | null) || detail?.addressEn || detail?.nameZh || detail?.addressZh)) ||
+            ? (isPointLayer
+              ? (detail?.nameZh || (p.nt as string | null) || detail?.addressZh || detail?.nameEn || detail?.addressEn)
+              : ((p.nt as string | null) || detail?.nameZh || detail?.addressZh || (p.ne as string | null) || detail?.nameEn || detail?.addressEn))
+            : (isPointLayer
+              ? (detail?.nameEn || (p.ne as string | null) || detail?.addressEn || detail?.nameZh || detail?.addressZh)
+              : ((p.ne as string | null) || detail?.nameEn || detail?.addressEn || (p.nt as string | null) || detail?.nameZh || detail?.addressZh))) ||
           (id && typeof p.d === 'string' && p.d
             ? p.d
             : lang === 'zh-HK'
@@ -337,10 +342,8 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         if (!f) return;
         const p = (f.properties ?? {}) as Record<string, unknown>;
         const id = typeof p.id === 'string' && p.id ? p.id : null;
-        if (id) {
-          selectBuilding(id, null);
-        } else if (typeof p.fid === 'string') {
-          selectBuilding(null, {
+        if (typeof p.fid === 'string') {
+          const clickedFootprint = {
             fid: p.fid,
             nameEn: (p.ne as string | null) || null,
             nameZh: (p.nt as string | null) || null,
@@ -350,9 +353,13 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
             roofElevation: typeof p.re === 'number' ? p.re : null,
             storeys: typeof p.st === 'number' ? p.st : null,
             matchConfidence: ((p.mc as MatchConfidence) || 'unmatched'),
+            matchMethod: (p.mm as string | null) || null,
             lat: e.lngLat.lat,
             lng: e.lngLat.lng,
-          });
+          };
+          selectBuilding(id, clickedFootprint);
+        } else if (id) {
+          selectBuilding(id, null);
         }
       });
     }

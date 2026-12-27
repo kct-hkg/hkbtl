@@ -17,10 +17,10 @@ export function buildBuildingColorExpression(
   const unknownColor = getUnknownColor(theme);
   const args: unknown[] = ['case'];
 
-  if (highlight?.selectedBuildingId) {
-    args.push(['==', ['get', 'id'], highlight.selectedBuildingId], getSelectedColor(theme));
-  } else if (highlight?.selectedFootprintFid) {
+  if (highlight?.selectedFootprintFid) {
     args.push(['==', ['get', 'fid'], highlight.selectedFootprintFid], getSelectedColor(theme));
+  } else if (highlight?.selectedBuildingId) {
+    args.push(['==', ['get', 'id'], highlight.selectedBuildingId], getSelectedColor(theme));
   }
 
   if (highlight?.highlightYear != null) {

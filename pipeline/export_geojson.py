@@ -279,6 +279,13 @@ def export_web_assets(
         usages = footprints_gdf["usageEn"].tolist() if "usageEn" in footprints_gdf.columns else [None] * len(footprints_gdf)
         districts = footprints_gdf["districtEn"].tolist() if "districtEn" in footprints_gdf.columns else [None] * len(footprints_gdf)
         confs = footprints_gdf["matchConfidence"].tolist() if "matchConfidence" in footprints_gdf.columns else [None] * len(footprints_gdf)
+        methods = footprints_gdf["matchMethod"].tolist() if "matchMethod" in footprints_gdf.columns else [None] * len(footprints_gdf)
+        special_methods = {
+            "swapped-type-containment",
+            "podium-tower-reroute",
+            "podium-inherited",
+            "tower-linked-podium",
+        }
 
         with ndjson_path.open("w", encoding="utf-8") as fh:
             for idx, geom_s in enumerate(simplified_geoms):
@@ -287,6 +294,7 @@ def export_web_assets(
                 gmap = mapping(geom_s)
                 gmap["coordinates"] = _round_coords(gmap["coordinates"], precision=6)
                 usage = _opt_str(usages[idx])
+                method_val = _opt_str(methods[idx])
                 raw_props: dict[str, Any] = {
                     "fid": fids[idx],
                     "id": _opt_str(ids[idx]),
@@ -301,6 +309,7 @@ def export_web_assets(
                     "u": USAGE_CODE_MAP.get(usage, None) if usage else None,
                     "d": _opt_str(districts[idx]),
                     "mc": _opt_str(confs[idx]) or "unknown",
+                    "mm": method_val if method_val in special_methods else None,
                 }
                 # Strip nulls for lean vector tiles
                 props = {k: v for k, v in raw_props.items() if v is not None}

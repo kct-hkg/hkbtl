@@ -77,6 +77,8 @@
   "matchLow": "低信心（5 米內）",
   "matchAmbiguous": "有歧義（未自動指派）",
   "matchUnmatched": "未配對三維輪廓",
+  "matchPodiumLinked": "中信心（關聯平台紀錄）",
+  "matchTowerPodiumCorrected": "中信心（大樓／平台對齊）",
   "birthTitle": "你出世嗰年，香港係點？",
   "birthSubtitle": "輸入出生年份，回到當年的香港樓宇紀錄。",
   "birthGo": "穿越時光 →",

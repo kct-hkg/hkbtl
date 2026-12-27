@@ -111,6 +111,17 @@ describe('MapLibre filter expressions', () => {
     );
     expect(fidExpr).toContain('"3986"');
     expect(fidExpr).toContain('#0F172A');
+
+    // When both are set (clicking a specific polygon sharing a BD record ID), fid must win
+    const bothExpr = JSON.stringify(
+      buildBuildingColorExpression(false, 'dark', {
+        selectedBuildingId: '5241877',
+        selectedFootprintFid: '239374',
+      })
+    );
+    expect(bothExpr).toContain('"fid"');
+    expect(bothExpr).toContain('"239374"');
+    expect(bothExpr).not.toContain('"5241877"');
   });
 });
 

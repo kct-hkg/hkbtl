@@ -728,24 +728,31 @@ def enrich_building_names(
         else:
             records.at[i, "formerNamesJson"] = None
 
-    # Propagate updated canonical names back onto matched footprints for crisp 3D tooltips
+    # Propagate updated canonical names back onto primary matched footprints only
+    # (never overwrite podium-inherited towers or tower-linked podiums with the sibling's name)
     if fps is not None and len(fps) > 0 and "matchedRecordId" in fps.columns:
-        rec_names: dict[str, tuple[str | None, str | None]] = {}
-        for rid_val, ne_val, nt_val in zip(
+        rec_names_by_pair: dict[tuple[str, str], tuple[str | None, str | None]] = {}
+        has_rec_fp = "footprintId" in records.columns
+        for rid_val, rfid_val, ne_val, nt_val in zip(
             records["id"].astype(str).tolist(),
+            records["footprintId"].tolist() if has_rec_fp else [None] * len(records),
             records["nameEn"].tolist(),
             records["nameZh"].tolist(),
         ):
-            rec_names[rid_val] = (
+            if pd.isna(rfid_val) or not rfid_val:
+                continue
+            rec_names_by_pair[(rid_val, str(rfid_val))] = (
                 None if pd.isna(ne_val) or not ne_val else str(ne_val),
                 None if pd.isna(nt_val) or not nt_val else str(nt_val),
             )
         new_ne = fps["nameEn"].tolist()
         new_nt = fps["nameZh"].tolist()
-        for idx_pos, m_id in enumerate(fps["matchedRecordId"].tolist()):
+        for idx_pos, (m_id, fp_fid) in enumerate(
+            zip(fps["matchedRecordId"].tolist(), fps["footprintId"].astype(str).tolist())
+        ):
             if pd.isna(m_id) or not m_id:
                 continue
-            hit = rec_names.get(str(m_id))
+            hit = rec_names_by_pair.get((str(m_id), fp_fid))
             if hit is None:
                 continue
             if hit[0]:
