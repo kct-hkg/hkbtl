@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import json
+import re
 import statistics as py_stats
 import urllib.error
 import urllib.request
@@ -684,5 +686,44 @@ def fetch_and_export_market_data(
     return out_path
 
 
+def validate_market_stats(path: Path) -> list[str]:
+    """Validate exported market-stats.json structure and key metrics."""
+    errors: list[str] = []
+    if not path.is_file():
+        return [f"Missing market stats file: {path}"]
+    try:
+        mkt = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"Invalid JSON in {path}: {exc}"]
+    if not isinstance(mkt, dict):
+        return [f"Expected JSON object in {path}"]
+    by_year = mkt.get("byYear")
+    if not isinstance(by_year, list) or not by_year or by_year[0].get("year") != 1979:
+        errors.append("market-stats.json byYear should start at 1979.")
+    latest_month = mkt.get("latestMonth")
+    if not isinstance(latest_month, str) or not re.match(r"^\d{4}-\d{2}$", latest_month):
+        errors.append(f"market-stats.json invalid latestMonth: {latest_month!r}")
+    hk_a_psf = mkt.get("latest", {}).get("domestic", {}).get("Hong Kong", {}).get("A", {}).get("pricePsf")
+    if not isinstance(hk_a_psf, (int, float)) or hk_a_psf <= 0:
+        errors.append(f"market-stats.json invalid latest Hong Kong Class A pricePsf: {hk_a_psf!r}")
+    return errors
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Fetch and export official HKSAR property market statistics")
+    parser.add_argument("--force", action="store_true", help="Re-download files even if cached locally")
+    parser.add_argument("--validate", action="store_true", help="Validate written market-stats.json before exiting")
+    args = parser.parse_args()
+
+    out_path = fetch_and_export_market_data(force=args.force)
+    if args.validate:
+        errors = validate_market_stats(out_path)
+        if errors:
+            for err in errors:
+                print(f"[market] ERROR: {err}")
+            raise SystemExit(1)
+        print(f"[market] VALIDATE PASS — {out_path}")
+
+
 if __name__ == "__main__":
-    fetch_and_export_market_data()
+    main()

@@ -88,3 +88,25 @@ export CLOUDFRONT_DISTRIBUTION_ID="E1234567890ABC"
 4. Verify `https://hkbtl.kcth.dev` loads publicly over HTTPS with your AWS ACM certificate and no password prompt.
 5. Once confirmed, you can stop the old `hk-chronobuild` Docker container on EC2 (`docker --context default compose down` inside `/home/ubuntu/hk-chronobuild`).
 
+---
+
+## Automated Daily Updates (GitHub Actions)
+
+The repository includes [`.github/workflows/data-update.yml`](../.github/workflows/data-update.yml), which checks all six HKSAR open data sources daily at **04:00 HKT (`0 20 * * *` UTC)** using pure-stdlib [`pipeline/check_updates.py`](../pipeline/check_updates.py) against [`data/reports/source-fingerprints.json`](../data/reports/source-fingerprints.json):
+
+- **Nothing changed (~15s/day):** Exits immediately with zero rebuilds, zero S3 uploads, and zero CloudFront invalidations.
+- **Only market data changed (~45s):** Fetches and validates `market-stats.json`, uploads only `/data/market-stats.json` (gzip) to S3, invalidates `/data/market-stats.json`, and commits updated `market-stats.json` + `source-fingerprints.json` (`[skip ci]`).
+- **BD / RVD Names / LandsD 3D changed (~15–20 min):** Installs `tippecanoe`, Python, and Node dependencies, runs `python -m pipeline.run --stage all --force`, runs `pytest` and `vitest`, deploys via `./deploy/deploy-s3-cloudfront.sh --invalidate-all`, and commits updated manifests + `source-fingerprints.json` (`[skip ci]`).
+- **Manual trigger:** Go to **Actions → Scheduled Data Update → Run workflow** to run `auto`, `market-only`, or `full` (with optional `force: true`).
+
+### One-Time GitHub Setup
+In **GitHub → `kct-hkg/hkbtl` → Settings → Secrets and variables → Actions**:
+1. **Repository secrets** (required):
+   - `AWS_ACCESS_KEY_ID` (from your `hkbtl-deploy` IAM user)
+   - `AWS_SECRET_ACCESS_KEY` (from your `hkbtl-deploy` IAM user)
+2. **Repository variables** (optional — defaults already match production):
+   - `AWS_DEFAULT_REGION` (default `ap-east-1`)
+   - `S3_BUCKET` (default `hkbtl-kcth-dev`)
+   - `CLOUDFRONT_DISTRIBUTION_ID` (default `E3BFG7O273ATM0`)
+
+

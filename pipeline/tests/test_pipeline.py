@@ -713,4 +713,90 @@ class TestDetailShards:
         assert json.loads((tmp_path / "details" / "2f.json").read_text())["101"]["nameEn"] == "Jardine House"
 
 
+class TestUpdateChecker:
+    def test_compare_fingerprints_detects_market_vs_buildings_changes(self) -> None:
+        from pipeline.check_updates import compare_fingerprints, decide_actions
+
+        base = {
+            "market": {
+                "rvdMarket": {"1.1M.csv": {"lastModified": "Thu, 26 Nov 2026 02:00:06 GMT"}},
+                "landRegistry": {"2026": {"lastModified": "Thu, 10 Dec 2026 04:00:05 GMT"}},
+                "haTps": {"lastModified": "Tue, 22 Dec 2026 13:08:34 GMT", "etag": "v1"},
+            },
+            "buildings": {
+                "buildingsDepartment": {"csvSha256": "abc", "csvBytes": 100},
+                "rvdNames": {"urban": {"lastModified": "Fri, 30 Oct 2026 02:00:09 GMT"}},
+                "landsdFootprints": {"featureCount": 341716, "maxDateStamp": 1797292800000},
+            },
+        }
+
+        # Unchanged -> neither triggers
+        same = compare_fingerprints(base, base)
+        assert not same["marketChanged"]
+        assert not same["buildingsChanged"]
+        assert decide_actions("auto", False, same["marketChanged"], same["buildingsChanged"]) == (False, False)
+
+        # Transient None probe does not trigger spurious change
+        flaky = {
+            "market": {**base["market"], "haTps": None},
+            "buildings": {**base["buildings"], "landsdFootprints": None},
+        }
+        diff_flaky = compare_fingerprints(base, flaky)
+        assert not diff_flaky["marketChanged"]
+        assert not diff_flaky["buildingsChanged"]
+
+        # Market-only change triggers market job only
+        mkt_new = {
+            "market": {**base["market"], "haTps": {"lastModified": "Mon, 28 Dec 2026 10:00:00 GMT", "etag": "v2"}},
+            "buildings": base["buildings"],
+        }
+        diff_mkt = compare_fingerprints(base, mkt_new)
+        assert diff_mkt["marketChanged"] and not diff_mkt["buildingsChanged"]
+        assert diff_mkt["changedSources"] == ["market.haTps"]
+        assert decide_actions("auto", False, diff_mkt["marketChanged"], diff_mkt["buildingsChanged"]) == (True, False)
+
+        # Buildings/3D change triggers full job (and suppresses redundant market-only job)
+        bldg_new = {
+            "market": mkt_new["market"],
+            "buildings": {**base["buildings"], "landsdFootprints": {"featureCount": 341800, "maxDateStamp": 1799999999999}},
+        }
+        diff_bldg = compare_fingerprints(base, bldg_new)
+        assert diff_bldg["marketChanged"] and diff_bldg["buildingsChanged"]
+        assert decide_actions("auto", False, diff_bldg["marketChanged"], diff_bldg["buildingsChanged"]) == (False, True)
+
+    def test_merge_fingerprints_market_scope_preserves_buildings(self) -> None:
+        from pipeline.check_updates import merge_fingerprints
+
+        prev = {
+            "checkedAt": "2026-12-27T00:00:00+00:00",
+            "market": {
+                "rvdMarket": {"1.1M.csv": {"lastModified": "old"}},
+                "landRegistry": {"2026": {"lastModified": "old-lr"}},
+                "haTps": {"lastModified": "old-tps"},
+            },
+            "buildings": {
+                "buildingsDepartment": {"csvSha256": "keep-bd"},
+                "rvdNames": {"urban": {"lastModified": "keep-rvd"}},
+                "landsdFootprints": {"featureCount": 341716, "maxDateStamp": 1797292800000},
+            },
+        }
+        cur = {
+            "market": {
+                "rvdMarket": None,  # failed probe should preserve old value
+                "landRegistry": {"2026": {"lastModified": "new-lr"}},
+                "haTps": {"lastModified": "new-tps"},
+            },
+            "buildings": {
+                "buildingsDepartment": {"csvSha256": "should-not-write"},
+                "rvdNames": {"urban": {"lastModified": "should-not-write"}},
+                "landsdFootprints": {"featureCount": 999999, "maxDateStamp": 999999},
+            },
+        }
+        merged = merge_fingerprints(prev, cur, scope="market")
+        assert merged["market"]["rvdMarket"] == {"1.1M.csv": {"lastModified": "old"}}
+        assert merged["market"]["landRegistry"] == {"2026": {"lastModified": "new-lr"}}
+        assert merged["market"]["haTps"] == {"lastModified": "new-tps"}
+        assert merged["buildings"] == prev["buildings"]
+
+
 

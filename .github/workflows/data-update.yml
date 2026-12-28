@@ -1,0 +1,199 @@
+name: Scheduled Data Update
+
+on:
+  schedule:
+    # 04:00 HKT (UTC+8) every day — lightweight probe exits in ~15s when nothing changed
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Update mode (auto checks upstream timestamps; market-only/full restrict scope)'
+        type: choice
+        default: auto
+        options:
+          - auto
+          - market-only
+          - full
+      force:
+        description: 'Run update even if upstream data has not changed'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hkbtl-data-update
+  cancel-in-progress: false
+
+env:
+  AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION || 'ap-east-1' }}
+  S3_BUCKET: ${{ vars.S3_BUCKET || 'hkbtl-kcth-dev' }}
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || 'E3BFG7O273ATM0' }}
+
+jobs:
+  check:
+    name: Check upstream freshness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_market: ${{ steps.probe.outputs.run_market }}
+      run_full: ${{ steps.probe.outputs.run_full }}
+      changed_sources: ${{ steps.probe.outputs.changed_sources }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Probe HKSAR open data endpoints
+        id: probe
+        run: |
+          FORCE_FLAG=""
+          if [[ "${{ github.event.inputs.force }}" == "true" ]]; then
+            FORCE_FLAG="--force"
+          fi
+          python3 -m pipeline.check_updates \
+            --mode "${{ github.event.inputs.mode || 'auto' }}" \
+            ${FORCE_FLAG} \
+            --github-output "$GITHUB_OUTPUT"
+
+  update-market:
+    name: Update market statistics
+    needs: check
+    if: needs.check.outputs.run_market == 'true' && needs.check.outputs.run_full != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and validate market statistics
+        run: python3 -m pipeline.fetch_market_data --force --validate
+
+      - name: Verify AWS credentials are configured
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [[ -z "${AWS_ACCESS_KEY_ID}" || -z "${AWS_SECRET_ACCESS_KEY}" ]]; then
+            echo "ERROR: Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in GitHub Actions repository secrets." >&2
+            exit 1
+          fi
+
+      - name: Upload market-stats.json to S3 and invalidate CloudFront
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          gzip -9 -c web/public/data/market-stats.json > /tmp/market-stats.json.gz
+          aws s3 cp /tmp/market-stats.json.gz "s3://${S3_BUCKET}/data/market-stats.json" \
+            --content-type "application/json; charset=utf-8" \
+            --content-encoding "gzip" \
+            --cache-control "public, max-age=86400"
+          aws cloudfront create-invalidation \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths "/data/market-stats.json" \
+            --query 'Invalidation.{Id:Id,Status:Status}' \
+            --output table
+
+      - name: Record updated market fingerprints
+        run: python3 -m pipeline.check_updates --write --write-scope market
+
+      - name: Commit updated market data and fingerprints
+        env:
+          CHANGED: ${{ needs.check.outputs.changed_sources }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/data/market-stats.json data/reports/source-fingerprints.json
+          if git diff --cached --quiet; then
+            echo "No tracked changes to commit."
+            exit 0
+          fi
+          git commit -m "data: update market statistics (${CHANGED:-manual}) [skip ci]"
+          git pull --rebase origin main
+          git push origin main
+
+  update-full:
+    name: Rebuild full buildings, 3D & market pipeline
+    needs: check
+    if: needs.check.outputs.run_full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tippecanoe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tippecanoe
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: pipeline/pyproject.toml
+
+      - name: Install Python pipeline dependencies
+        run: pip install -e "./pipeline[dev]"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm --prefix web ci
+
+      - name: Run full geospatial pipeline
+        run: python -m pipeline.run --stage all --force
+
+      - name: Run Python and frontend safety tests
+        run: |
+          pytest pipeline/tests/
+          npm --prefix web run test
+
+      - name: Verify AWS credentials are configured
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [[ -z "${AWS_ACCESS_KEY_ID}" || -z "${AWS_SECRET_ACCESS_KEY}" ]]; then
+            echo "ERROR: Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in GitHub Actions repository secrets." >&2
+            exit 1
+          fi
+
+      - name: Build and deploy static assets to S3 + CloudFront
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: ./deploy/deploy-s3-cloudfront.sh --invalidate-all
+
+      - name: Record updated source fingerprints
+        run: python -m pipeline.check_updates --write --write-scope all
+
+      - name: Commit updated manifests and fingerprints
+        env:
+          CHANGED: ${{ needs.check.outputs.changed_sources }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            data/reports/source-fingerprints.json \
+            data/reports/matching-report.json \
+            data/reports/name-enrichment-report.json \
+            data/reports/data-profile.json \
+            data/reports/unmatched-records.csv \
+            web/public/data/statistics.json \
+            web/public/data/metadata.json \
+            web/public/data/market-stats.json
+          if git diff --cached --quiet; then
+            echo "No tracked changes to commit."
+            exit 0
+          fi
+          git commit -m "data: full pipeline refresh (${CHANGED:-manual}) [skip ci]"
+          git pull --rebase origin main
+          git push origin main

@@ -1,0 +1,56 @@
+{
+  "checkedAt": "2026-12-28T10:21:49.285525+00:00",
+  "market": {
+    "rvdMarket": {
+      "1.1M.csv": {
+        "lastModified": "Thu, 26 Nov 2026 02:00:06 GMT",
+        "etag": null,
+        "contentLength": 29424
+      },
+      "1.2M.csv": {
+        "lastModified": "Thu, 26 Nov 2026 02:00:06 GMT",
+        "etag": null,
+        "contentLength": 42199
+      }
+    },
+    "landRegistry": {
+      "2025": {
+        "lastModified": "Mon, 12 Jan 2026 04:00:04 GMT",
+        "etag": null,
+        "contentLength": 5027
+      },
+      "2026": {
+        "lastModified": "Thu, 10 Dec 2026 04:00:05 GMT",
+        "etag": null,
+        "contentLength": 4982
+      }
+    },
+    "haTps": {
+      "lastModified": "Tue, 22 Dec 2026 13:08:34 GMT",
+      "etag": "W/\"79818875-1797944914000\"",
+      "contentLength": 79818875
+    }
+  },
+  "buildings": {
+    "buildingsDepartment": {
+      "csvSha256": "67f2608c43e3f9e82ec9d81d7be0439b359b084c0fd6431882256e337b456436",
+      "csvBytes": 17088026
+    },
+    "rvdNames": {
+      "urban": {
+        "lastModified": "Fri, 30 Oct 2026 02:00:09 GMT",
+        "etag": null,
+        "contentLength": 6827451
+      },
+      "nt": {
+        "lastModified": "Fri, 30 Oct 2026 02:00:13 GMT",
+        "etag": null,
+        "contentLength": 4400897
+      }
+    },
+    "landsdFootprints": {
+      "featureCount": 341716,
+      "maxDateStamp": 1797292800000
+    }
+  }
+}
