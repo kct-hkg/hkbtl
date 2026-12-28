@@ -1,4 +1,4 @@
-# HK ChronoBuild — Progress Log
+# Hong Kong Building Timeline (香港樓宇時光機) — Progress Log
 
 ## Milestone Summary (2026-12-21)
 

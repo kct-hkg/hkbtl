@@ -1,8 +1,8 @@
-# HK ChronoBuild — Agent Instructions
+# Hong Kong Building Timeline — Agent Instructions
 
 ## Project
 
-HK ChronoBuild (香港樓齡時光機) is an open-source interactive
+Hong Kong Building Timeline (香港樓宇時光機) is an open-source interactive
 visualization of Hong Kong building ages using official
 Hong Kong government open data.
 

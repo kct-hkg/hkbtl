@@ -1,4 +1,4 @@
-# HK ChronoBuild — 香港樓齡時光機 — Project Specification
+# Hong Kong Building Timeline — 香港樓宇時光機 — Project Specification
 
 > **Watch Hong Kong grow, one building at a time.**
 > 一幢一幢，見證香港的變遷。
@@ -9,15 +9,15 @@ An interactive, open-source, bilingual 3D visualization of Hong Kong's existing 
 
 | Item | Specification |
 | --- | --- |
-| Project name | HK ChronoBuild |
-| Chinese name | 香港樓齡時光機 |
-| Repository name | `hk-chronobuild` |
+| Project name | Hong Kong Building Timeline |
+| Chinese name | 香港樓宇時光機 |
+| Repository name | `kct-hkg/hkbtl` |
 | Application type | Static-first interactive web application |
 | Languages | Traditional Chinese (`zh-HK`, default) and English (`en`) |
-| Data sources | Buildings Department (`BDBIAR`), Lands Department (`Building` WFS 2.0.0) |
+| Data sources | Buildings Department (`BDBIAR`), Lands Department (`Building` 3D), RVD (`Names of Buildings` & `Property Market Statistics`), Land Registry, Housing Authority (`TPS`) |
 | Backend / DB | None required (offline Python pipeline generates static assets) |
-| Authentication | None |
-| Hosting target | AWS EC2 Ubuntu instance (Nginx or Docker Compose) |
+| Authentication | None (public at `https://hkbtl.kcth.dev`) |
+| Hosting target | Amazon S3 (`ap-east-1`) + CloudFront (`OAC`) |
 | Code licence | MIT (separately from HK government open data terms) |
 | Rendering engine | WebGL via MapLibre GL JS |
 

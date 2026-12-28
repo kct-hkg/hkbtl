@@ -1,6 +1,8 @@
-# AWS EC2 Ubuntu Deployment Guide
+# AWS EC2 Ubuntu Deployment Guide (Legacy / Self-Hosted Option)
 
-HK ChronoBuild is a static-first web application with zero runtime database or backend server requirements. It runs effortlessly on an inexpensive AWS EC2 Ubuntu instance.
+> **Recommended:** Production is now hosted serverlessly on **Amazon S3 + CloudFront** (`https://hkbtl.kcth.dev`). See [`../deploy/AWS_S3_CLOUDFRONT.md`](../deploy/AWS_S3_CLOUDFRONT.md) for the current setup.
+
+Hong Kong Building Timeline is a static-first web application with zero runtime database or backend server requirements. It runs effortlessly on an inexpensive AWS EC2 Ubuntu instance.
 
 ## Recommended EC2 Setup
 
