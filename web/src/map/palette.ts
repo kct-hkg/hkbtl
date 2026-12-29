@@ -12,8 +12,9 @@ export interface PaletteEntry {
 
 export const UNKNOWN_COLOR = '#374151';
 export const UNKNOWN_COLOR_LIGHT = '#94A3B8';
-export const SELECTED_COLOR = '#FFFFFF';
-export const SELECTED_COLOR_LIGHT = '#0F172A';
+export const SELECTED_COLOR = '#EC4899';
+export const SELECTED_COLOR_LIGHT = '#DB2777';
+export const SELECTED_STROKE_COLOR = '#FFFFFF';
 export const HIGHLIGHT_YEAR_COLOR = '#F8FAFC';
 export const HIGHLIGHT_YEAR_COLOR_LIGHT = '#0F172A';
 
@@ -23,6 +24,10 @@ export function getUnknownColor(theme: Theme = 'dark'): string {
 
 export function getSelectedColor(theme: Theme = 'dark'): string {
   return theme === 'light' ? SELECTED_COLOR_LIGHT : SELECTED_COLOR;
+}
+
+export function getSelectedStrokeColor(): string {
+  return SELECTED_STROKE_COLOR;
 }
 
 export function getHighlightColor(theme: Theme = 'dark'): string {

@@ -34,6 +34,8 @@
   "legendTitle": "入伙年份",
   "legendPre1950": "1950 前",
   "legendUnknown": "未知 / 未配對",
+  "legendBuiltInYear": "落成年份：",
+  "legendSelectedBuilding": "已選取樓宇",
   "colorblindPalette": "色盲友善色板",
   "clearFilter": "清除篩選",
   "play": "播放",

@@ -15,7 +15,7 @@ import {
   buildFlatPolygonFilter,
   buildHighlightYearFilter,
 } from '../map/expressions';
-import { getHighlightColor, getSelectedColor, getYearColor } from '../map/palette';
+import { getHighlightColor, getSelectedColor, getSelectedStrokeColor, getYearColor } from '../map/palette';
 import { useAppStore } from '../stores/appStore';
 import type { BasemapMode, BuildingDetail, MatchConfidence, Theme } from '../types/building';
 import { buildUrlSearch, parseUrlState } from '../utils/urlState';
@@ -248,9 +248,9 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         filter: selectedPtsFilter,
         paint: {
           'circle-color': selectedColor,
-          'circle-radius': 8,
+          'circle-radius': 8.5,
           'circle-stroke-width': 3,
-          'circle-stroke-color': accentStroke,
+          'circle-stroke-color': getSelectedStrokeColor(),
         },
       });
     }

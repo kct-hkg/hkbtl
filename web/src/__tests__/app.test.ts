@@ -7,7 +7,7 @@ import {
   buildExtrusionFilter,
   buildHighlightYearFilter,
 } from '../map/expressions';
-import { getUnknownColor } from '../map/palette';
+import { getHighlightColor, getSelectedColor, getUnknownColor } from '../map/palette';
 import { approximateBuildingAge, formatAgeText } from '../utils/dates';
 import { normalizeQuery, searchBuildings } from '../utils/search';
 import { buildUrlSearch, parseUrlState } from '../utils/urlState';
@@ -101,8 +101,10 @@ describe('MapLibre filter expressions', () => {
       })
     );
     expect(selExpr).toContain('"1003909"');
-    expect(selExpr).toContain('#FFFFFF');
+    expect(selExpr).toContain(getSelectedColor('dark'));
     expect(selExpr).toContain('2017');
+    expect(selExpr).toContain(getHighlightColor('dark'));
+    expect(getSelectedColor('dark')).not.toBe(getHighlightColor('dark'));
 
     const fidExpr = JSON.stringify(
       buildBuildingColorExpression(false, 'light', {
@@ -110,7 +112,8 @@ describe('MapLibre filter expressions', () => {
       })
     );
     expect(fidExpr).toContain('"3986"');
-    expect(fidExpr).toContain('#0F172A');
+    expect(fidExpr).toContain(getSelectedColor('light'));
+    expect(getSelectedColor('light')).not.toBe(getHighlightColor('light'));
 
     // When both are set (clicking a specific polygon sharing a BD record ID), fid must win
     const bothExpr = JSON.stringify(

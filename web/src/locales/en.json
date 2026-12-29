@@ -34,6 +34,8 @@
   "legendTitle": "Permit Year",
   "legendPre1950": "Before 1950",
   "legendUnknown": "Unknown / Unmatched",
+  "legendBuiltInYear": "Built in",
+  "legendSelectedBuilding": "Selected building",
   "colorblindPalette": "Colorblind-safe palette",
   "clearFilter": "Clear filter",
   "play": "Play",
