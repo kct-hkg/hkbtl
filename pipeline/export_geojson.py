@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from shapely.geometry import mapping
 from pipeline.config import (
     BD_DATASET_PAGE,
     BD_DOWNLOAD_URL,
+    CRS_HK1980,
     LANDSD_CSDI_PORTAL,
     LANDSD_DATASET_PAGE,
     PMTILES_LAYER_NAME,
@@ -30,6 +32,204 @@ from pipeline.config import (
     USAGE_CODE_MAP,
     WEB_PUBLIC_DATA_DIR,
 )
+
+# Explicit government building / department patterns (exempt from BD OPs under Cap. 123 s.41)
+_GOV_STRONG_EN_RE = re.compile(
+    r"(?:"
+    r"\b(?:Hong\s+Kong|East\s+Kowloon|West\s+Kowloon|Kowloon|Tsuen\s+Wan|Sha\s+Tin|Shatin|"
+    r"Tuen\s+Mun|Yuen\s+Long|Tai\s+Po|North\s+District|Kwai\s+Tsing|Sai\s+Kung|Ko\s+Shan|"
+    r"Ngau\s+Chi\s+Wan|Sheung\s+Wan)\s+(?:Cultural\s+Centre|Civic\s+Centre|Town\s+Hall)\b"
+    r"|\b(?:Hong\s+Kong\s+)?(?:Space\s+Museum|Museum\s+of\s+Art|Museum\s+of\s+History|Science\s+Museum|"
+    r"Heritage\s+Museum|Museum\s+of\s+Coastal\s+Defence|Railway\s+Museum|Film\s+Archive|"
+    r"Dr\s+Sun\s+Yat-sen\s+Museum|Flagstaff\s+House\s+Museum\s+of\s+Tea\s+Ware|"
+    r"Central\s+Library|City\s+Hall|Hong\s+Kong\s+Observatory)\b"
+    r"|\b(?:Central\s+)?Government\s+(?:Offices?|Complex|Dockyard|Depot|Quarters|House|"
+    r"Warehouse|Records|Flying\s+Service|Laboratory|Logistics|Pier)\b"
+    r"|\b(?:Legislative\s+Council|Chief\s+Executive'?s\s+Office|Department\s+of\s+Justice|"
+    r"Justice\s+Place|Judiciary)\b"
+    r"|\b(?:Court\s+of\s+Final\s+Appeal|High\s+Court|District\s+Court|Magistrates'?\s+Courts?|"
+    r"Law\s+Courts?\s+Building|Labour\s+Tribunal|Lands\s+Tribunal|Small\s+Claims\s+Tribunal)\b"
+    r"|\b(?:Police\s+(?:Station|Headquarters|Post|College|Married\s+Quarters|Operational\s+Base|"
+    r"Tactical\s+Unit)|Marine\s+Police)\b"
+    r"|\b(?:Fire\s+(?:Station|Services\s+(?:Department|Headquarters|Ambulance|Quarters|Married\s+Quarters))|"
+    r"Ambulance\s+Depot)\b"
+    r"|\b(?:Immigration\s+Tower|Customs\s+Headquarters|Revenue\s+Tower|Inland\s+Revenue\s+Centre|"
+    r"Trade\s+and\s+Industry\s+Tower|Wanchai\s+Tower)\b"
+    r"|\b(?:Correctional\s+(?:Institution|Centre)|Prison|Detention\s+Centre|Reception\s+Centre)\b"
+    r"|\b(?:Municipal\s+Services\s+Building|Public\s+Library|Community\s+Hall|Community\s+Complex|"
+    r"District\s+Community\s+Centre)\b"
+    r"|\b(?:Public\s+(?:Market|Swimming\s+Pool|Toilet|Mortuary|Cargo\s+Working\s+Area)|"
+    r"Cooked\s+Food\s+(?:Market|Centre)|Wholesale\s+Food\s+Market|Slaughterhouse)\b"
+    r"|\b(?:Sports\s+Ground|Sports\s+Centre|Velodrome|Hong\s+Kong\s+Stadium|Hong\s+Kong\s+Coliseum|"
+    r"Queen\s+Elizabeth\s+Stadium)\b"
+    r"|\b(?:General\s+Post\s+Office|Central\s+Mail\s+Centre|Air\s+Mail\s+Centre|Post\s+Office|Hongkong\s+Post)\b"
+    r"|\b(?:Water\s+Treatment\s+Works|Sewage\s+Treatment\s+Works|Sewage\s+Screening|Pumping\s+Station|"
+    r"Refuse\s+(?:Collection\s+Point|Transfer\s+Station)|Crematorium|Columbarium)\b"
+    r"|\b(?:Boundary\s+Control\s+Point|Control\s+Point|Passenger\s+Clearance\s+Building)\b"
+    r"|\b(?:Departmental\s+Quarters|Disciplined\s+Services\s+Quarters|Customs\s+Staff\s+Quarters)\b"
+    r"|\b(?:Food\s+and\s+Environmental\s+Hygiene|Leisure\s+and\s+Cultural\s+Services|"
+    r"Drainage\s+Services|Water\s+Supplies|Architectural\s+Services|Highways\s+Department|"
+    r"Electrical\s+and\s+Mechanical\s+Services|Civil\s+Engineering|Transport\s+Department|"
+    r"Social\s+Welfare\s+Department|Home\s+Affairs\s+Department|Department\s+of\s+Health)\b"
+    r")",
+    re.I,
+)
+_GOV_STRONG_ZH_RE = re.compile(
+    r"(?:政府合署|政府總部|政府大樓|政府船塢|政府宿舍|政府飛行服務隊|政府化驗所|政府物流|政府碼頭|"
+    r"立法會綜合大樓|禮賓府|律政中心|終審法院|高等法院|區域法院|裁判法院|法院大樓|"
+    r"警署|警察總部|警察學院|水警|消防局|消防處|救護站|"
+    r"入境事務大樓|海關總部|稅務大樓|稅務中心|工業貿易大樓|"
+    r"懲教所|懲教院所|監獄|羈留中心|壁屋|赤柱監獄|荔枝角收押所|"
+    r"市政大廈|公共圖書館|大會堂|(?:牛池灣|上環|大埔|西灣河|香港)文娛中心|香港文化中心|東九文化中心|社區會堂|社區綜合大樓|"
+    r"香港太空館|香港藝術館|香港歷史博物館|香港科學館|香港文化博物館|香港海防博物館|"
+    r"香港鐵路博物館|香港電影資料館|孫中山紀念館|茶具文物館|"
+    r"公眾街市|政府街市|熟食市場|熟食中心|批發市場|屠房|"
+    r"公眾游泳池|香港體育館|伊利沙伯體育館|香港大球場|單車館|運動場|體育館|"
+    r"郵政總局|中央郵件中心|空郵中心|郵政局|"
+    r"濾水廠|污水處理廠|抽水站|泵房|垃圾收集站|垃圾站|廢物轉運站|公廁|火葬場|靈灰安置所|公眾殮房|"
+    r"管制站|旅檢大樓|香港天文台|紀律部隊宿舍|部門宿舍|警察宿舍|消防宿舍|"
+    r"康樂及文化事務署|食物環境衞生署|渠務署|水務署|路政署|機電工程署|"
+    r"土木工程拓展署|建築署|海事處|民航處|民政事務總署|社會福利署)"
+)
+_GOV_EXPLICIT_DEPT_EN_RE = re.compile(
+    r"\b(?:Home\s+Affairs\s+Department|Police|Fire\s+Station|Post\s+Office|Public\s+Library|"
+    r"Government\s+Offices?|Refuse\s+Collection|Public\s+Toilet|Pumping\s+Station|"
+    r"Community\s+Hall|Sports\s+Centre|Municipal\s+Services)\b",
+    re.I,
+)
+_GOV_EXPLICIT_DEPT_ZH_RE = re.compile(
+    r"(?:民政事務總署|警署|消防局|郵政局|公共圖書館|政府合署|垃圾收集站|垃圾站|公廁|抽水站|社區會堂|體育館|市政大廈)"
+)
+_GOV_EXCL_EN_RE = re.compile(
+    r"\b(?:University|College|School|Jockey\s+Club|Buddhist|Catholic|Christian|Baptist|"
+    r"YMCA|YWCA|Club|Hotel|Plaza|Mall|Mansion|Garden|Racing\s+Museum|Maritime\s+Museum|"
+    r"Discovery\s+Bay|Science\s+Museum\s+Rd)\b",
+    re.I,
+)
+_GOV_EXCL_ZH_RE = re.compile(
+    r"(?:大學|書院|中學|小學|學校|賽馬會|佛教|基督教|天主教|酒店|商場|廣場|花園|苑|愉景灣)"
+)
+_HOSP_EN_RE = re.compile(
+    r"(?:\b(?:Queen\s+Mary|Queen\s+Elizabeth|Prince\s+of\s+Wales|Pamela\s+Youde|Tuen\s+Mun|"
+    r"Princess\s+Margaret|United\s+Christian|Kwong\s+Wah|Caritas\s+Medical|Alice\s+Ho\s+Miu\s+Ling|"
+    r"North\s+District|Pok\s+Oi|Tin\s+Shui\s+Wai|Tseung\s+Kwan\s+O|Yan\s+Chai|Ruttonjee|"
+    r"Tang\s+Shiu\s+Kin|Tung\s+Wah|Grantham|MacLehose|Duchess\s+of\s+Kent|Kowloon|"
+    r"Castle\s+Peak|Siu\s+Lam|Tai\s+Po|Shatin|Cheshire|Bradbury|North\s+Lantau|"
+    r"Hong\s+Kong\s+Children'?s|Hong\s+Kong\s+Eye)\s+Hospital\b"
+    r"|\b(?:General\s+Out-?patient\s+Clinic|Maternal\s+and\s+Child\s+Health|"
+    r"Specialist\s+Out-?patient|Student\s+Health\s+Service|Health\s+Centre|Public\s+Clinic|Polyclinic)\b)",
+    re.I,
+)
+_HOSP_ZH_RE = re.compile(
+    r"(?:瑪麗醫院|伊利沙伯醫院|威爾斯親王醫院|東區尤德夫人那打素醫院|屯門醫院|瑪嘉烈醫院|"
+    r"基督教聯合醫院|廣華醫院|明愛醫院|雅麗氏何妙齡那打素醫院|北區醫院|博愛醫院|天水圍醫院|"
+    r"將軍澳醫院|仁濟醫院|律敦治醫院|鄧肇堅醫院|東華醫院|葛量洪醫院|大口環根德公爵夫人兒童醫院|"
+    r"九龍醫院|青山醫院|小欖醫院|大埔醫院|沙田醫院|北大嶼山醫院|香港兒童醫院|香港眼科醫院|"
+    r"普通科門診|母嬰健康院|專科門診|健康院|診療所)"
+)
+
+
+def compute_extrusion_bases(footprints_gdf: gpd.GeoDataFrame) -> dict[str, float]:
+    """Compute relative above-ground extrusion base (eb) for footprints stacked on Podiums.
+
+    Returns {footprintId: eb_meters} only for upper footprints where eb > 0.
+    """
+    needed = {"footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"}
+    if not needed.issubset(footprints_gdf.columns) or len(footprints_gdf) == 0:
+        return {}
+
+    valid_mask = (
+        footprints_gdf["baseElevation"].notna()
+        & footprints_gdf["roofElevation"].notna()
+        & (footprints_gdf["heightMeters"].fillna(0) > 0)
+    )
+    fv = footprints_gdf[valid_mask][
+        ["footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"]
+    ].copy()
+    if len(fv) == 0:
+        return {}
+
+    podiums = fv[fv["blockType"] == "Podium"]
+    non_podiums = fv[fv["blockType"] != "Podium"]
+    if len(podiums) == 0 or len(non_podiums) == 0:
+        return {}
+
+    fv_proj = fv.to_crs(CRS_HK1980)
+    podiums_p = fv_proj[fv_proj["blockType"] == "Podium"]
+    non_podiums_p = fv_proj[fv_proj["blockType"] != "Podium"]
+
+    jp = gpd.sjoin(
+        non_podiums_p[["footprintId", "baseElevation", "geometry"]],
+        podiums_p[["footprintId", "baseElevation", "roofElevation", "geometry"]],
+        how="inner",
+        predicate="intersects",
+        lsuffix="u",
+        rsuffix="l",
+    )
+    if len(jp) == 0:
+        return {}
+
+    geom_by_fid = dict(zip(fv_proj["footprintId"].astype(str).tolist(), fv_proj.geometry.tolist()))
+    eb_min_lower: dict[str, float] = {}
+    upper_base_map: dict[str, float] = {}
+
+    for u_fid, l_fid, u_be, l_be, l_re in zip(
+        jp["footprintId_u"].astype(str).tolist(),
+        jp["footprintId_l"].astype(str).tolist(),
+        jp["baseElevation_u"].tolist(),
+        jp["baseElevation_l"].tolist(),
+        jp["roofElevation"].tolist(),
+    ):
+        if u_be <= l_be + 0.5 or u_be > l_re + 5.0:
+            continue
+        ug = geom_by_fid.get(u_fid)
+        lg = geom_by_fid.get(l_fid)
+        if ug is None or lg is None or ug.area <= 0:
+            continue
+        if ug.intersection(lg).area / ug.area < 0.35:
+            continue
+        upper_base_map[u_fid] = float(u_be)
+        prev = eb_min_lower.get(u_fid)
+        if prev is None or float(l_be) < prev:
+            eb_min_lower[u_fid] = float(l_be)
+
+    eb_map: dict[str, float] = {}
+    for u_fid, l_be_min in eb_min_lower.items():
+        eb = round(upper_base_map[u_fid] - l_be_min, 1)
+        if eb > 0:
+            eb_map[u_fid] = eb
+    print(f"[export] stacked 3D extrusion bases computed: {len(eb_map):,} upper footprints")
+    return eb_map
+
+
+def classify_unmatched_footprint(
+    block_type: str | None,
+    name_en: str | None,
+    name_zh: str | None,
+    match_method: str | None,
+) -> str | None:
+    """Classify an unmatched LandsD footprint for contextual notes in the UI."""
+    if match_method == "ambiguous":
+        return "amb"
+    en = name_en or ""
+    zh = name_zh or ""
+    has_name = bool(en.strip() or zh.strip())
+
+    if has_name:
+        gov_hit = bool(_GOV_STRONG_EN_RE.search(en) or _GOV_STRONG_ZH_RE.search(zh))
+        gov_excl = bool(_GOV_EXCL_EN_RE.search(en) or _GOV_EXCL_ZH_RE.search(zh))
+        explicit_dept = bool(_GOV_EXPLICIT_DEPT_EN_RE.search(en) or _GOV_EXPLICIT_DEPT_ZH_RE.search(zh))
+        estate_only = bool(re.search(r"\bEstate\b", en, re.I) or "邨" in zh)
+        if gov_hit and not gov_excl and (not estate_only or explicit_dept):
+            return "gov"
+        if _HOSP_EN_RE.search(en) or _HOSP_ZH_RE.search(zh):
+            return "hosp"
+
+    if block_type in ("Open-sided Structure", "Temporary Structure"):
+        return "struct"
+    if has_name:
+        return "named"
+    return None
 
 
 def _round_coords(coords: Any, precision: int = 6) -> Any:
@@ -280,13 +480,21 @@ def export_web_assets(
         districts = footprints_gdf["districtEn"].tolist() if "districtEn" in footprints_gdf.columns else [None] * len(footprints_gdf)
         confs = footprints_gdf["matchConfidence"].tolist() if "matchConfidence" in footprints_gdf.columns else [None] * len(footprints_gdf)
         methods = footprints_gdf["matchMethod"].tolist() if "matchMethod" in footprints_gdf.columns else [None] * len(footprints_gdf)
+        amb_years_col = (
+            footprints_gdf["ambiguousYears"].tolist()
+            if "ambiguousYears" in footprints_gdf.columns
+            else [None] * len(footprints_gdf)
+        )
+        eb_map = compute_extrusion_bases(footprints_gdf)
         special_methods = {
             "swapped-type-containment",
             "podium-tower-reroute",
+            "name-verified-proximity",
             "podium-inherited",
             "tower-linked-podium",
         }
 
+        nr_counts: dict[str, int] = {}
         with ndjson_path.open("w", encoding="utf-8") as fh:
             for idx, geom_s in enumerate(simplified_geoms):
                 if geom_s is None or geom_s.is_empty:
@@ -295,21 +503,35 @@ def export_web_assets(
                 gmap["coordinates"] = _round_coords(gmap["coordinates"], precision=6)
                 usage = _opt_str(usages[idx])
                 method_val = _opt_str(methods[idx])
+                rec_id_val = _opt_str(ids[idx])
+                yr_val = _opt_int(years[idx])
+                bt_val = _opt_str(btypes[idx])
+                ne_val = _opt_str(names_en[idx])
+                nt_val = _opt_str(names_zh[idx])
+                nr_val: str | None = None
+                if rec_id_val is None and yr_val is None:
+                    nr_val = classify_unmatched_footprint(bt_val, ne_val, nt_val, method_val)
+                    if nr_val:
+                        nr_counts[nr_val] = nr_counts.get(nr_val, 0) + 1
+                ay_val = _opt_str(amb_years_col[idx]) if method_val == "ambiguous" else None
                 raw_props: dict[str, Any] = {
                     "fid": fids[idx],
-                    "id": _opt_str(ids[idx]),
-                    "y": _opt_int(years[idx]),
+                    "id": rec_id_val,
+                    "y": yr_val,
                     "h": _opt_float(heights[idx], 1),
+                    "eb": eb_map.get(fids[idx]),
                     "be": _opt_float(bases[idx], 1),
                     "re": _opt_float(roofs[idx], 1),
                     "st": _opt_int(storeys_col[idx]),
-                    "ne": _opt_str(names_en[idx]),
-                    "nt": _opt_str(names_zh[idx]),
-                    "bt": _opt_str(btypes[idx]),
+                    "ne": ne_val,
+                    "nt": nt_val,
+                    "bt": bt_val,
                     "u": USAGE_CODE_MAP.get(usage, None) if usage else None,
                     "d": _opt_str(districts[idx]),
                     "mc": _opt_str(confs[idx]) or "unknown",
                     "mm": method_val if method_val in special_methods else None,
+                    "nr": nr_val,
+                    "ay": ay_val,
                 }
                 # Strip nulls for lean vector tiles
                 props = {k: v for k, v in raw_props.items() if v is not None}
@@ -321,6 +543,7 @@ def export_web_assets(
                     )
                 )
                 fh.write("\n")
+        print(f"[export] unmatched note tags: {nr_counts}")
 
         pmtiles_path = output_dir / "buildings-3d.pmtiles"
         _build_pmtiles_from_ndjson(ndjson_path, pmtiles_path)

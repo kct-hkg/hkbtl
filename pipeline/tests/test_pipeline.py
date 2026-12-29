@@ -799,4 +799,264 @@ class TestUpdateChecker:
         assert merged["buildings"] == prev["buildings"]
 
 
+class TestIrregularityFixesAndNotes:
+    def _make_records(self, rows: list[dict]) -> pd.DataFrame:
+        df = pd.DataFrame(rows)
+        df["permitYear"] = pd.array(df["permitYear"], dtype="Int64")
+        if "permitDate" not in df.columns:
+            df["permitDate"] = [f"{int(y)}-01-01" if pd.notna(y) else None for y in df["permitYear"]]
+        if "addressZh" not in df.columns:
+            df["addressZh"] = None
+        if "storeys" not in df.columns:
+            df["storeys"] = pd.array([None] * len(df), dtype="Int64")
+        return df
+
+    def test_pass_e_ambiguous_podium_reroute_and_guards(self, tmp_path: Path) -> None:
+        # Case 1: K11 Musea (2017/2018 ambiguous podium) + K11 Artus offset BD Tower (6.7m away) -> rerouted
+        pod_k11 = Polygon([(114.1735, 22.2935), (114.1750, 22.2935), (114.1750, 22.2950), (114.1735, 22.2950)])
+        tow_artus = Polygon([(114.1743, 22.2940), (114.1748, 22.2940), (114.1748, 22.2945), (114.1743, 22.2945)])
+
+        # Case 2: YMCA year-conflicted tower (1974 and 1991 both near tower) -> must STAY unmatched
+        pod_ymca = Polygon([(114.1690, 22.2935), (114.1705, 22.2935), (114.1705, 22.2950), (114.1690, 22.2950)])
+        tow_ymca = Polygon([(114.1695, 22.2940), (114.1700, 22.2940), (114.1700, 22.2945), (114.1695, 22.2945)])
+
+        # Case 3: Unrelated distinct BD building name ("FESTIVAL CITY") near school tower -> must NOT match school
+        pod_mtr = Polygon([(114.1800, 22.3700), (114.1820, 22.3700), (114.1820, 22.3720), (114.1800, 22.3720)])
+        tow_school = Polygon([(114.1805, 22.3705), (114.1810, 22.3705), (114.1810, 22.3710), (114.1805, 22.3710)])
+
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["pod_k11", "tow_artus", "pod_ymca", "tow_ymca", "pod_mtr", "tow_school"],
+                "landsdBuildingId": pd.array([1, 2, 3, 4, 5, 6], dtype="Int64"),
+                "blockType": ["Podium", "Tower", "Podium", "Tower", "Podium", "Tower"],
+                "nameEn": [
+                    "K11 Musea", "K11 Artus",
+                    "YMCA of Hong Kong", "YMCA of Hong Kong",
+                    "MTR Tai Wai Depot", "Shatin Tsung Tsin Secondary School",
+                ],
+                "nameZh": ["K11人文購物藝術館", "K11寓館", "香港基督教青年會", "香港基督教青年會", "港鐵大圍車廠", "沙田崇真中學"],
+                "baseElevation": [5.5, 48.5, 5.0, 20.0, 5.0, 15.0],
+                "roofElevation": [48.5, 100.0, 20.0, 61.3, 25.0, 42.7],
+                "heightMeters": [43.0, 51.5, 15.0, 41.3, 20.0, 27.7],
+                "storeys": pd.array([5, 17, 3, 12, 4, 7], dtype="Int64"),
+                "areaSqm": [20000.0, 2500.0, 18000.0, 2500.0, 25000.0, 2500.0],
+            },
+            geometry=[pod_k11, tow_artus, pod_ymca, tow_ymca, pod_mtr, tow_school],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "k11_p1", "blockId": "k11_p1", "buildingType": "Podium", "permitYear": 2017,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "18/24 SALISBURY RD", "latitude": 22.2937, "longitude": 114.1737,
+            },
+            {
+                "id": "k11_p2", "blockId": "k11_p2", "buildingType": "Podium", "permitYear": 2018,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "Phase 2, Hotel Podium 18/24 SALISBURY RD", "latitude": 22.2938, "longitude": 114.1738,
+            },
+            {
+                "id": "k11_artus", "blockId": "k11_artus", "buildingType": "Tower", "permitYear": 2018,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "Phase 2, Hotel Tower 18/24 SALISBURY RD", "addressZh": "18/24號梳士巴利道",
+                "latitude": 22.29394, "longitude": 114.17455,
+            },
+            {
+                "id": "ymca_74", "blockId": "ymca_74", "buildingType": "Tower", "permitYear": 1974,
+                "usageEn": "Others", "districtEn": "Yau Tsim Mong",
+                "addressEn": "41 SALISBURY RD Y.M.C.A. HOSTEL", "latitude": 22.29396, "longitude": 114.16975,
+            },
+            {
+                "id": "ymca_91", "blockId": "ymca_91", "buildingType": "Tower", "permitYear": 1991,
+                "usageEn": "Others", "districtEn": "Yau Tsim Mong",
+                "addressEn": "41 SALISBURY RD Y.M.C.A. OF HONG KONG", "latitude": 22.29396, "longitude": 114.16976,
+            },
+            {
+                "id": "fest_10", "blockId": "fest_10", "buildingType": "Tower", "permitYear": 2010,
+                "usageEn": "Residential/Composite", "districtEn": "Sha Tin",
+                "addressEn": "FESTIVAL CITY 1 MEI TIN RD", "latitude": 22.37046, "longitude": 114.18075,
+            },
+            {
+                "id": "mtr_12", "blockId": "mtr_12", "buildingType": "Podium", "permitYear": 2012,
+                "usageEn": "Office/Commercial", "districtEn": "Sha Tin",
+                "addressEn": "1 MEI TIN RD", "latitude": 22.3715, "longitude": 114.1815,
+            },
+        ])
+        matched_rec, matched_fps, _rep = match_buildings(
+            records, fps,
+            coverage_bbox=(22.290, 114.165, 22.380, 114.185),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        artus = matched_fps[matched_fps["footprintId"] == "tow_artus"].iloc[0]
+        assert artus["matchedRecordId"] == "k11_artus"
+        assert artus["permitYear"] == 2018
+        assert artus["matchMethod"] == "podium-tower-reroute"
+        musea = matched_fps[matched_fps["footprintId"] == "pod_k11"].iloc[0]
+        assert musea["matchMethod"] == "ambiguous"
+        assert musea["ambiguousYears"] == "2017, 2018"
+        assert matched_fps[matched_fps["footprintId"] == "tow_ymca"].iloc[0]["matchMethod"] == "unmatched"
+        assert matched_fps[matched_fps["footprintId"] == "tow_school"].iloc[0]["matchMethod"] == "unmatched"
+        assert matched_rec[matched_rec["id"] == "fest_10"].iloc[0]["matchMethod"] == "unmatched"
+
+    def test_pass_d_podium_linking_and_institutional_guard(self, tmp_path: Path) -> None:
+        # Case 1: Regent/InterContinental podium (unmatched) under single-year matched Tower -> tower-linked-podium
+        pod_reg = Polygon([(114.1710, 22.2930), (114.1725, 22.2930), (114.1725, 22.2945), (114.1710, 22.2945)])
+        tow_reg = Polygon([(114.1715, 22.2935), (114.1720, 22.2935), (114.1720, 22.2940), (114.1715, 22.2940)])
+
+        # Case 2: Institutional podium (IVE Chai Wan) under residential Knight Court -> must STAY unmatched
+        pod_ive = Polygon([(114.2300, 22.2650), (114.2315, 22.2650), (114.2315, 22.2665), (114.2300, 22.2665)])
+        tow_kc = Polygon([(114.2305, 22.2655), (114.2310, 22.2655), (114.2310, 22.2660), (114.2305, 22.2660)])
+
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["pod_reg", "tow_reg", "pod_ive", "tow_kc"],
+                "landsdBuildingId": pd.array([10, 11, 20, 21], dtype="Int64"),
+                "blockType": ["Podium", "Tower", "Podium", "Tower"],
+                "nameEn": [
+                    "HOTEL INTER-CONTINENTAL HONG KONG", "Regent Hong Kong",
+                    "HONG KONG INSTITUTE OF VOCATIONAL EDUCATION (CHAI WAN)", "Knight Court",
+                ],
+                "nameZh": ["香港洲際酒店", "香港麗晶酒店", "香港專業教育學院(柴灣)", "爵士花園"],
+                "baseElevation": [4.0, 35.6, 5.0, 20.0],
+                "roofElevation": [35.6, 59.3, 25.0, 95.5],
+                "heightMeters": [31.6, 23.7, 20.0, 75.5],
+                "storeys": pd.array([None, 14, 4, 24], dtype="Int64"),
+                "areaSqm": [15000.0, 2500.0, 15000.0, 2500.0],
+            },
+            geometry=[pod_reg, tow_reg, pod_ive, tow_kc],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "229486", "blockId": "229486", "buildingType": "Tower", "permitYear": 1983,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "18 SALISBURY RD NEW WORLD CENTRE HOTEL INTER-CONTINENTAL HONG KONG",
+                "latitude": 22.29375, "longitude": 114.17175,
+            },
+            {
+                "id": "kc_96", "blockId": "kc_96", "buildingType": "Tower", "permitYear": 1996,
+                "usageEn": "Residential/Composite", "districtEn": "Eastern",
+                "addressEn": "1 KNIGHT RD KNIGHT COURT",
+                "latitude": 22.26575, "longitude": 114.23075,
+            },
+        ])
+        _rec, matched_fps, _rep = match_buildings(
+            records, fps,
+            coverage_bbox=(22.260, 114.170, 22.300, 114.235),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        p_reg = matched_fps[matched_fps["footprintId"] == "pod_reg"].iloc[0]
+        assert p_reg["permitYear"] == 1983
+        assert p_reg["matchMethod"] == "tower-linked-podium"
+        assert p_reg["matchedRecordId"] == "229486"
+        assert matched_fps[matched_fps["footprintId"] == "pod_ive"].iloc[0]["matchMethod"] == "unmatched"
+
+    def test_pass_b2_and_pass_c2_stepped_subblocks(self, tmp_path: Path) -> None:
+        # Pass B2: Mount Parker Residences (~7m offset, strong name match) vs Primary/Secondary guard (~7m offset)
+        fp_mp = Polygon([(114.2150, 22.2830), (114.2154, 22.2830), (114.2154, 22.2834), (114.2150, 22.2834)])
+        fp_sec = Polygon([(114.1850, 22.2750), (114.1854, 22.2750), (114.1854, 22.2754), (114.1850, 22.2754)])
+
+        # Pass C2: H Zentre podium + matched tower + unnamed stepped box sharing baseElevation=14.1m
+        pod_hz = Polygon([(114.1740, 22.2950), (114.1755, 22.2950), (114.1755, 22.2965), (114.1740, 22.2965)])
+        tow_hz = Polygon([(114.1743, 22.2953), (114.1748, 22.2953), (114.1748, 22.2958), (114.1743, 22.2958)])
+        tow_hz_step = Polygon([(114.1748, 22.2953), (114.1752, 22.2953), (114.1752, 22.2958), (114.1748, 22.2958)])
+
+        fps = gpd.GeoDataFrame(
+            {
+                "footprintId": ["fp_mp", "fp_sec", "pod_hz", "tow_hz", "tow_hz_step"],
+                "landsdBuildingId": pd.array([30, 31, 40, 41, 42], dtype="Int64"),
+                "blockType": ["Tower", "Tower", "Podium", "Tower", "Tower"],
+                "nameEn": ["MOUNT PARKER RESIDENCES", "St. Paul's Secondary School", "H Zentre", "H Zentre", None],
+                "nameZh": ["柏傲山", "聖保祿中學", "H Zentre", "H Zentre", None],
+                "baseElevation": [10.0, 10.0, 4.2, 14.1, 14.1],
+                "roofElevation": [84.3, 28.1, 39.7, 90.0, 84.7],
+                "heightMeters": [74.3, 18.1, 35.5, 75.9, 70.6],
+                "storeys": pd.array([22, 6, 6, 15, None], dtype="Int64"),
+                "areaSqm": [1600.0, 1600.0, 20000.0, 2500.0, 1800.0],
+            },
+            geometry=[fp_mp, fp_sec, pod_hz, tow_hz, tow_hz_step],
+            crs=CRS_WGS84,
+        )
+        records = self._make_records([
+            {
+                "id": "mp_13", "blockId": "mp_13", "buildingType": "Tower", "permitYear": 2013,
+                "usageEn": "Residential/Composite", "districtEn": "Eastern",
+                "addressEn": "1 SAI WAN TERRACE MOUNT PARKER RESIDENCES",
+                "latitude": 22.28293, "longitude": 114.2152,  # ~7.7m south of fp_mp
+            },
+            {
+                "id": "pri_60", "blockId": "pri_60", "buildingType": "Tower", "permitYear": 1960,
+                "usageEn": "Others", "districtEn": "Wan Chai",
+                "addressEn": "81A WONG NAI CHUNG RD ST PAUL'S PRIMARY CATHOLIC SCHOOL",
+                "latitude": 22.27493, "longitude": 114.1852,  # ~7.7m south of Secondary School
+            },
+            {
+                "id": "hz_pod", "blockId": "hz_pod", "buildingType": "Podium", "permitYear": 2019,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "15 MIDDLE RD H ZENTRE", "latitude": 22.2962, "longitude": 114.1742,
+            },
+            {
+                "id": "hz_tow", "blockId": "hz_tow", "buildingType": "Tower", "permitYear": 2019,
+                "usageEn": "Office/Commercial", "districtEn": "Yau Tsim Mong",
+                "addressEn": "15 MIDDLE RD H ZENTRE", "latitude": 22.29555, "longitude": 114.17455,
+            },
+        ])
+        _rec, matched_fps, _rep = match_buildings(
+            records, fps,
+            coverage_bbox=(22.270, 114.170, 22.300, 114.220),
+            output_parquet=tmp_path / "m_rec.parquet",
+            output_footprints_parquet=tmp_path / "m_fp.parquet",
+            report_path=tmp_path / "report.json",
+            unmatched_csv_path=tmp_path / "unmatched.csv",
+        )
+        assert matched_fps[matched_fps["footprintId"] == "fp_mp"].iloc[0]["matchMethod"] == "name-verified-proximity"
+        assert matched_fps[matched_fps["footprintId"] == "fp_sec"].iloc[0]["matchMethod"] == "unmatched"
+        step = matched_fps[matched_fps["footprintId"] == "tow_hz_step"].iloc[0]
+        assert step["matchMethod"] == "podium-inherited"
+        assert step["permitYear"] == 2019
+        assert step["matchedRecordId"] == "hz_tow"
+
+    def test_extrusion_bases_and_unmatched_classifier(self) -> None:
+        from pipeline.export_geojson import classify_unmatched_footprint, compute_extrusion_bases
+
+        pod = Polygon([(114.1710, 22.2930), (114.1725, 22.2930), (114.1725, 22.2945), (114.1710, 22.2945)])
+        tow = Polygon([(114.1715, 22.2935), (114.1720, 22.2935), (114.1720, 22.2940), (114.1715, 22.2940)])
+        gdf = gpd.GeoDataFrame(
+            {
+                "footprintId": ["p", "t"],
+                "blockType": ["Podium", "Tower"],
+                "baseElevation": [4.0, 35.6],
+                "roofElevation": [35.6, 59.3],
+                "heightMeters": [31.6, 23.7],
+            },
+            geometry=[pod, tow],
+            crs=CRS_WGS84,
+        )
+        eb = compute_extrusion_bases(gdf)
+        assert eb == {"t": 31.6}
+
+        # Government & hospital classifications + exclusions
+        assert classify_unmatched_footprint("Tower", "HONG KONG SPACE MUSEUM", "香港太空館", "unmatched") == "gov"
+        assert classify_unmatched_footprint("Podium", "Hong Kong Museum Of Art", "香港藝術館", "unmatched") == "gov"
+        assert classify_unmatched_footprint("Tower", "East Kowloon Cultural Centre", "東九文化中心", "unmatched") == "gov"
+        assert classify_unmatched_footprint("Tower", "Home Affairs Department Fu Shin Community Hall", "民政事務總署富善社區會堂", "unmatched") == "gov"
+        assert classify_unmatched_footprint("Tower", "Queen Mary Hospital", "瑪麗醫院", "unmatched") == "hosp"
+        assert classify_unmatched_footprint("Podium", "K11 Musea", "K11人文購物藝術館", "ambiguous") == "amb"
+        assert classify_unmatched_footprint("Open-sided Structure", None, None, "unmatched") == "struct"
+        assert classify_unmatched_footprint("Tower", "Some Private Mansion", "某私人大廈", "unmatched") == "named"
+        assert classify_unmatched_footprint("Tower", None, None, "unmatched") is None
+        # Private/university exclusions must NOT be tagged gov
+        assert classify_unmatched_footprint("Tower", "Chong Yuet Ming Cultural Centre", "莊月明文化中心", "unmatched") == "named"
+        assert classify_unmatched_footprint("Tower", "The Hong Kong Racing Museum", "香港賽馬博物館", "unmatched") == "named"
+        assert classify_unmatched_footprint("Tower", "MADAM KWOK CHUNG BO FUN SPORTS & CULTURAL CENTRE", "郭鐘寶芬女士康體文娛中心", "unmatched") == "named"
+        assert classify_unmatched_footprint("Tower", "Discovery Bay Fire Station", "愉景灣消防局", "unmatched") == "named"
+
+
+
 

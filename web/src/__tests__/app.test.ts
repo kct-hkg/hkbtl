@@ -327,3 +327,80 @@ describe('property market open data helpers', () => {
     expect(detailShardKey('101')).toBe('2f');
   });
 });
+
+describe('detail panel notes & irregularity messaging', () => {
+  it('maps unmatched footprint noteReason tags cleanly', async () => {
+    const { resolveUnmatchedNote } = await import('../components/BuildingPanel');
+    const base = {
+      fid: '1',
+      nameEn: null,
+      nameZh: null,
+      blockType: 'Tower',
+      heightMeters: 10,
+      baseElevation: 4,
+      roofElevation: 14,
+      storeys: 3,
+      matchConfidence: 'unmatched' as const,
+      lat: 22.29,
+      lng: 114.17,
+    };
+    expect(resolveUnmatchedNote({ ...base, noteReason: 'gov' }).titleKey).toBe('noteGovTitle');
+    expect(resolveUnmatchedNote({ ...base, noteReason: 'hosp' }).titleKey).toBe('noteHospTitle');
+    const amb = resolveUnmatchedNote({
+      ...base,
+      matchConfidence: 'ambiguous',
+      noteReason: 'amb',
+      ambiguousYears: '2017, 2018',
+    });
+    expect(amb.tone).toBe('warn');
+    expect(amb.titleKey).toBe('noteAmbiguousTitle');
+    expect(amb.years).toBe('2017, 2018');
+    expect(resolveUnmatchedNote({ ...base, noteReason: 'struct' }).titleKey).toBe('noteStructTitle');
+    expect(resolveUnmatchedNote({ ...base, noteReason: 'named' }).titleKey).toBe('noteNamedUnmatchedTitle');
+    expect(resolveUnmatchedNote(base).bodyKey).toBe('unmatchedPolygonBody');
+  });
+
+  it('collects irregularity notes for matched records only when issues exist', async () => {
+    const { collectMatchedIrregularityNotes } = await import('../components/BuildingPanel');
+    const clean = {
+      id: '1',
+      sourceId: null,
+      blockId: '1',
+      nameEn: 'Regent Hong Kong',
+      nameZh: '香港麗晶酒店',
+      addressEn: '18 SALISBURY RD',
+      addressZh: null,
+      districtEn: 'Yau Tsim Mong',
+      districtZh: '油尖旺區',
+      regionEn: 'Kowloon',
+      regionZh: '九龍',
+      permitNumber: 'K25/83',
+      permitDate: '1983-04-14',
+      permitYear: 1983,
+      buildingType: 'Tower',
+      buildingTypeZh: null,
+      usageEn: 'Office/Commercial',
+      usageZh: null,
+      heightMeters: 23.7,
+      baseElevation: 35.6,
+      roofElevation: 59.3,
+      storeys: 14,
+      footprintId: '305194',
+      matchMethod: 'point-in-polygon',
+      matchConfidence: 'high' as const,
+      lat: 22.29,
+      lng: 114.17,
+    };
+    expect(collectMatchedIrregularityNotes(clean, null, false)).toEqual([]);
+    expect(
+      collectMatchedIrregularityNotes(
+        { ...clean, permitYear: null, footprintId: null, matchConfidence: 'ambiguous', heightMeters: null },
+        null,
+        false
+      )
+    ).toEqual(['noteMissingPermitDate', 'notePointAmbiguous']);
+    expect(
+      collectMatchedIrregularityNotes({ ...clean, heightMeters: null }, null, false)
+    ).toEqual(['noteHeightMissing']);
+  });
+});

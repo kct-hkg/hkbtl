@@ -186,6 +186,8 @@ export interface MetadataInfo {
   files: Record<string, { name: string; bytes: number }>;
 }
 
+export type FootprintNoteReason = 'gov' | 'hosp' | 'amb' | 'struct' | 'named';
+
 export interface SelectedFootprintFallback {
   fid: string;
   nameEn: string | null;
@@ -197,6 +199,8 @@ export interface SelectedFootprintFallback {
   storeys: number | null;
   matchConfidence: MatchConfidence;
   matchMethod?: string | null;
+  noteReason?: FootprintNoteReason | null;
+  ambiguousYears?: string | null;
   lat: number;
   lng: number;
 }

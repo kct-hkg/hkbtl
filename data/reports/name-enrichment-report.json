@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-27T17:58:32.427595+00:00",
+  "generatedAt": "2026-12-29T10:46:22.901411+00:00",
   "totalRecords": 51354,
   "rvdMeta": {
-    "downloadedAt": "2026-12-27T17:57:03.787182+00:00",
+    "downloadedAt": "2026-12-29T10:44:53.332385+00:00",
     "currentRecordCount": 20104,
     "urbanCurrentUrl": "https://www.rvd.gov.hk/datagovhk/bnb-u.xml",
     "ntCurrentUrl": "https://www.rvd.gov.hk/datagovhk/bnb-nt.xml",
@@ -40,11 +40,11 @@
   "rvdCurrentKeysZh": 11412,
   "rvdCurrentKeysEn": 11926,
   "rvdMatchedRecords": 22214,
-  "recordsWithFormerNames": 17373,
+  "recordsWithFormerNames": 17422,
   "rvdArchiveFormerEvents": 303,
-  "bdLegacyFormerCandidates": 10579,
+  "bdLegacyFormerCandidates": 10619,
   "stalePodiumsFixed": 3852,
-  "podiumFormerApplied": 181,
+  "podiumFormerApplied": 184,
   "examples": [
     {
       "id": "6073708",

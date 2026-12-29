@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T17:53:37.553817+00:00",
+  "generatedAt": "2026-12-29T10:47:50.214834+00:00",
   "project": "HK ChronoBuild (香港樓齡時光機)",
   "sources": {
     "buildingsDepartment": {
@@ -38,7 +38,7 @@
       "datasetPage": "https://data.gov.hk/en-data/dataset/hk-rvd-tsinfo_rvd-names-of-buildings",
       "urbanUrl": "https://www.rvd.gov.hk/datagovhk/bnb-u.xml",
       "ntUrl": "https://www.rvd.gov.hk/datagovhk/bnb-nt.xml",
-      "downloadedAt": "2026-12-27T17:50:44.619627+00:00",
+      "downloadedAt": "2026-12-29T10:44:53.332385+00:00",
       "recordCount": 20104,
       "archiveYears": [
         "2020",
@@ -58,11 +58,11 @@
     },
     "search": {
       "name": "search-index.json",
-      "bytes": 12858243
+      "bytes": 12865921
     },
     "footprints3d": {
       "name": "buildings-3d.pmtiles",
-      "bytes": 41213457
+      "bytes": 41657701
     }
   }
 }

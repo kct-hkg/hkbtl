@@ -1,4 +1,4 @@
-import { Building2, CalendarSearch, Copy, ExternalLink, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, Building2, CalendarSearch, Copy, ExternalLink, Info, Landmark, TrendingUp, X } from 'lucide-react';
 import { getYearColor } from '../map/palette';
 import { useAppStore } from '../stores/appStore';
 import type {
@@ -10,9 +10,10 @@ import type {
   MarketSectorMetric,
   MarketStatsData,
   MatchConfidence,
+  SelectedFootprintFallback,
   TpsEstateStat,
 } from '../types/building';
-import { formatAgeText, formatNumber, t } from '../utils/dates';
+import { formatAgeText, formatNumber, t, type LocaleKey } from '../utils/dates';
 import {
   buildExternalPriceLinks,
   formatPsf,
@@ -21,6 +22,71 @@ import {
   normalizeMarketRegion,
   resolveOfficeArea,
 } from '../utils/market';
+
+export interface PanelNoteConfig {
+  tone: 'info' | 'warn' | 'neutral';
+  titleKey: LocaleKey;
+  bodyKey: LocaleKey;
+  years?: string | null;
+}
+
+export function resolveUnmatchedNote(fp: SelectedFootprintFallback): PanelNoteConfig {
+  const reason = fp.noteReason ?? (fp.matchConfidence === 'ambiguous' ? 'amb' : null);
+  switch (reason) {
+    case 'gov':
+      return { tone: 'info', titleKey: 'noteGovTitle', bodyKey: 'noteGovBody' };
+    case 'hosp':
+      return { tone: 'info', titleKey: 'noteHospTitle', bodyKey: 'noteHospBody' };
+    case 'amb':
+      return {
+        tone: 'warn',
+        titleKey: 'noteAmbiguousTitle',
+        bodyKey: 'noteAmbiguousBody',
+        years: fp.ambiguousYears ?? null,
+      };
+    case 'struct':
+      return { tone: 'neutral', titleKey: 'noteStructTitle', bodyKey: 'noteStructBody' };
+    case 'named':
+      return { tone: 'neutral', titleKey: 'noteNamedUnmatchedTitle', bodyKey: 'noteNamedUnmatchedBody' };
+    default:
+      return { tone: 'neutral', titleKey: 'noteVillageTitle', bodyKey: 'unmatchedPolygonBody' };
+  }
+}
+
+export function collectMatchedIrregularityNotes(
+  detail: BuildingDetail,
+  fp: SelectedFootprintFallback | null,
+  isSecondaryFp: boolean
+): LocaleKey[] {
+  const notes: LocaleKey[] = [];
+  if (detail.permitYear === null) {
+    notes.push('noteMissingPermitDate');
+  }
+  if (!detail.footprintId && !isSecondaryFp) {
+    notes.push(detail.matchConfidence === 'ambiguous' ? 'notePointAmbiguous' : 'notePointNoFootprint');
+  }
+  const hasFootprint = Boolean(detail.footprintId || isSecondaryFp);
+  const displayHeight = isSecondaryFp ? fp!.heightMeters : detail.heightMeters;
+  if (hasFootprint && displayHeight === null) {
+    notes.push('noteHeightMissing');
+  }
+  return notes;
+}
+
+function formatBlockType(lang: Language, blockType: string | null | undefined): string {
+  switch (blockType) {
+    case 'Tower':
+      return t(lang, 'typeTower');
+    case 'Podium':
+      return t(lang, 'typePodium');
+    case 'Open-sided Structure':
+      return t(lang, 'typeOpenSided');
+    case 'Temporary Structure':
+      return t(lang, 'typeTemporary');
+    default:
+      return blockType ?? '—';
+  }
+}
 
 interface BuildingPanelProps {
   detailsMap: Record<string, BuildingDetail> | null;
@@ -41,11 +107,17 @@ function formerSourceLabel(lang: Language, src: FormerNameSource, period?: strin
 }
 
 function matchLabel(lang: Language, mc: MatchConfidence, method?: string | null): string {
-  if (method === 'podium-inherited' || method === 'tower-linked-podium') {
+  if (method === 'tower-linked-podium') {
+    return t(lang, 'matchTowerLinkedPodium');
+  }
+  if (method === 'podium-inherited') {
     return t(lang, 'matchPodiumLinked');
   }
   if (method === 'swapped-type-containment' || method === 'podium-tower-reroute') {
     return t(lang, 'matchTowerPodiumCorrected');
+  }
+  if (method === 'name-verified-proximity') {
+    return t(lang, 'matchNameVerifiedProximity');
   }
   switch (mc) {
     case 'high':
@@ -348,6 +420,10 @@ export function BuildingPanel({
       lat: fp.lat,
       lng: fp.lng,
     });
+    const noteCfg = resolveUnmatchedNote(fp);
+    const hideAgencyLinks = fp.noteReason === 'gov' || fp.noteReason === 'hosp' || fp.noteReason === 'struct';
+    const NoteIcon =
+      fp.noteReason === 'gov' ? Landmark : noteCfg.tone === 'warn' ? AlertTriangle : Info;
 
     return (
       <aside id="building-detail-panel" className="building-panel glass-panel" aria-label="Building details">
@@ -366,14 +442,26 @@ export function BuildingPanel({
           </button>
         </div>
 
-        <p className="modal-body" style={{ fontSize: 12 }}>{t(language, 'unmatchedPolygonBody')}</p>
+        <div id="panel-note-box" className={`panel-note-box ${noteCfg.tone}`} role="note">
+          <div className="panel-note-header">
+            <NoteIcon size={13} aria-hidden="true" />
+            <span>{t(language, noteCfg.titleKey)}</span>
+          </div>
+          <p className="panel-note-body">{t(language, noteCfg.bodyKey)}</p>
+          {noteCfg.years && (
+            <div className="panel-note-years mono">
+              <span>{t(language, 'noteAmbiguousYearsPrefix')}</span>
+              <span>{noteCfg.years}</span>
+            </div>
+          )}
+        </div>
 
         {tpsMatch && <TpsSummaryCard estate={tpsMatch} language={language} />}
 
         <div className="detail-list">
           <div className="detail-row">
             <span className="detail-key">{t(language, 'typeLabel')}</span>
-            <span className="detail-val">{fp.blockType ?? '—'}</span>
+            <span className="detail-val">{formatBlockType(language, fp.blockType)}</span>
           </div>
           <div className="detail-row">
             <span className="detail-key">{t(language, 'heightLabel')}</span>
@@ -399,7 +487,7 @@ export function BuildingPanel({
           </div>
         </div>
 
-        {(fp.nameZh || fp.nameEn) && (
+        {(fp.nameZh || fp.nameEn) && !hideAgencyLinks && (
           <ExternalLinksCard nameZh={fp.nameZh} nameEn={fp.nameEn} language={language} />
         )}
 
@@ -449,6 +537,7 @@ export function BuildingPanel({
     lat: detail.lat,
     lng: detail.lng,
   });
+  const irregularityNotes = collectMatchedIrregularityNotes(detail, fp, isSecondaryFp);
 
   return (
     <aside id="building-detail-panel" className="building-panel glass-panel" aria-label="Building details">
@@ -504,6 +593,24 @@ export function BuildingPanel({
         </div>
       )}
 
+      {irregularityNotes.length > 0 && (
+        <div id="panel-note-box" className="panel-note-box warn" role="note">
+          <div className="panel-note-header">
+            <AlertTriangle size={13} aria-hidden="true" />
+            <span>{t(language, 'noteDataIrregularityTitle')}</span>
+          </div>
+          {irregularityNotes.length === 1 ? (
+            <p className="panel-note-body">{t(language, irregularityNotes[0])}</p>
+          ) : (
+            <ul className="panel-note-list panel-note-body">
+              {irregularityNotes.map((key) => (
+                <li key={key}>{t(language, key)}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="detail-list">
         <div className="detail-row">
           <span className="detail-key">{t(language, 'addressLabel')}</span>
@@ -525,13 +632,7 @@ export function BuildingPanel({
         </div>
         <div className="detail-row">
           <span className="detail-key">{t(language, 'typeLabel')}</span>
-          <span className="detail-val">
-            {displayBlockType === 'Tower'
-              ? t(language, 'typeTower')
-              : displayBlockType === 'Podium'
-                ? t(language, 'typePodium')
-                : displayBlockType ?? '—'}
-          </span>
+          <span className="detail-val">{formatBlockType(language, displayBlockType)}</span>
         </div>
         <div className="detail-row">
           <span className="detail-key">{t(language, 'heightLabel')}</span>

@@ -165,6 +165,133 @@ def _estate_names_agree(en1: Any, zh1: Any, en2: Any, zh2: Any) -> bool:
     return False
 
 
+_INSTITUTIONAL_PODIUM_EN_RE = re.compile(
+    r"\b(?:INSTITUTE\s+OF\s+VOCATIONAL\s+EDUCATION|VOCATIONAL\s+TRAINING|SCHOOL|COLLEGE|"
+    r"UNIVERSITY|HOSPITAL|CLINIC|HEALTH\s+CENTRE|GOVERNMENT\s+OFFICES?|POLICE\s+STATION|"
+    r"FIRE\s+STATION|MUSEUM|CULTURAL\s+CENTRE|CIVIC\s+CENTRE|STADIUM|SPORTS\s+CENTRE|"
+    r"PUBLIC\s+MARKET|MUNICIPAL\s+SERVICES|LIBRARY|MTR|DEPOT|STATION)\b",
+    re.I,
+)
+_INSTITUTIONAL_PODIUM_ZH_RE = re.compile(
+    r"(?:職業訓練局|專業教育學院|學校|中學|小學|大學|學院|醫院|診所|健康院|"
+    r"政府合署|警署|消防局|博物館|太空館|藝術館|文化中心|文娛中心|體育館|"
+    r"街市|市政大廈|圖書館|港鐵|車廠)"
+)
+_CONTRADICTORY_EN_PAIRS: list[tuple[str, str]] = [
+    ("PRIMARY", "SECONDARY"),
+    ("SCHOOL", "CLUB"),
+    ("SCHOOL", "COURT"),
+    ("SCHOOL", "GARDEN"),
+    ("SCHOOL", "ESTATE"),
+    ("COLLEGE", "CLUB"),
+    ("HOSPITAL", "CLUB"),
+    ("NORTH", "SOUTH"),
+    ("EAST", "WEST"),
+]
+_GENERIC_BD_BUILDING_TOKENS = {
+    "HOTEL", "PHASE", "TOWER", "BLOCK", "PODIUM", "EXTENSION", "BUILDING",
+    "COMMERCIAL", "RESIDENTIAL", "DOMESTIC", "COMPLEX", "CENTRE", "CENTER",
+    "STOREY", "FLATS", "FLAT", "UNIT", "UNITS", "DUPLEX", "REFUGE", "LIFT",
+    "LOBBY", "LOBBIES", "FLOOR", "NO",
+}
+_ADDR_EN_STRIP_RE = re.compile(
+    r"\b\d+[A-Z]?(?:[-/&]\d+[A-Z]?)?\s+"
+    r"(?:[A-Z0-9']+\s+){1,5}"
+    r"(?:ST|STREET|RD|ROAD|AVE|AVENUE|LN|LANE|DR|DRIVE|PL|PLACE|SQ|SQUARE|TER|TERRACE|"
+    r"CRES|PATH|WAY|WALK|RISE|ROW|LINK|VIEW|BAY|PARADE|QUEENSWAY)(?:\s+[CEWNS])?\b",
+    re.I,
+)
+_ADDR_ZH_STRIP_RE = re.compile(r"^.*?號")
+_ZH_STREET_STRIP_RE = re.compile(
+    r"^[\u4e00-\u9fff]{1,12}(?:大道|公路|馬路|山道|道|街|路|里|坊|徑|圍|巷|彎|涌|堤|坪)(?:[東西南北中])?$"
+)
+
+
+def _extract_bd_name_tokens_en(text: Any) -> set[str]:
+    s_raw = _safe_str(text)
+    if not s_raw:
+        return set()
+    s = unicodedata.normalize("NFKC", s_raw).upper()
+    s = re.sub(r"\([^)]*\)", " ", s)
+    # Strip floor descriptions like "5/F-21/F:13 FLATS;"
+    s = re.sub(r"[0-9A-Z/,&-]+\s*/\s*F\b[^;,.]*", " ", s)
+    # Strip street address segments
+    s = _ADDR_EN_STRIP_RE.sub(" ", s)
+    s = re.sub(r"[^A-Z0-9]+", " ", s)
+    out: set[str] = set()
+    for t in s.split():
+        t = _ABBR_EN.get(t, t)
+        if len(t) >= 2 and t not in _STOP_EN and t not in _GENERIC_BD_BUILDING_TOKENS and not t.isdigit():
+            out.add(t)
+    return out
+
+
+def _bd_has_distinct_conflicting_name(bd_en: Any, bd_zh: Any, fp_en: Any, fp_zh: Any) -> bool:
+    """Return True if BD address carries a distinct building name that disagrees with the footprint."""
+    bd_name_toks = _extract_bd_name_tokens_en(bd_en)
+    fp_toks = _en_tokens(fp_en)
+    if bd_name_toks and fp_toks and not (bd_name_toks & fp_toks):
+        return True
+    zh_b_raw = _safe_str(bd_zh)
+    if zh_b_raw:
+        zh_norm = unicodedata.normalize("NFKC", zh_b_raw).strip()
+        zh_rem = _ADDR_ZH_STRIP_RE.sub("", zh_norm).strip()
+        # Handle number-first HK Chinese addresses like "18/24號梳士巴利道"
+        zh_rem = _ZH_STREET_STRIP_RE.sub("", zh_rem).strip()
+        zb = _zh_core(zh_rem)
+        zf = _zh_core(fp_zh)
+        if len(zb) >= 2 and len(zf) >= 2 and not (zb == zf or (min(len(zb), len(zf)) >= 3 and (zb in zf or zf in zb))):
+            return True
+    return False
+
+
+def _has_contradictory_en_pair(bd_en: Any, fp_en: Any) -> bool:
+    bt = _en_tokens(bd_en)
+    ft = _en_tokens(fp_en)
+    if not bt or not ft:
+        return False
+    for a, b in _CONTRADICTORY_EN_PAIRS:
+        if (a in bt and b in ft) or (b in bt and a in ft):
+            return True
+    return False
+
+
+def _is_strict_proximity_name_match(bd_en: Any, bd_zh: Any, fp_en: Any, fp_zh: Any) -> bool:
+    """Strict name verification for extended 5–15 m proximity matching (Pass B2)."""
+    sc = _name_match_score(bd_en, bd_zh, fp_en, fp_zh)
+    if sc < 4:
+        return False
+    if _has_contradictory_en_pair(bd_en, fp_en):
+        return False
+    zb = _zh_core(bd_zh)
+    zf = _zh_core(fp_zh)
+    if len(zb) >= 3 and zb == zf:
+        return True
+    bt = _en_tokens(bd_en)
+    ft = _en_tokens(fp_en)
+    if ft:
+        overlap = bt & ft
+        if len(overlap) / len(ft) >= 0.6 and (
+            len(overlap) >= 2 or (len(ft) == 1 and len(next(iter(ft))) >= 5)
+        ):
+            return True
+    return False
+
+
+def _is_institutional_podium(fp_en: Any, fp_zh: Any) -> bool:
+    en_s = _safe_str(fp_en) or ""
+    zh_s = _safe_str(fp_zh) or ""
+    return bool(_INSTITUTIONAL_PODIUM_EN_RE.search(en_s) or _INSTITUTIONAL_PODIUM_ZH_RE.search(zh_s))
+
+
+def _format_ambiguous_years(years: set[int]) -> str | None:
+    if len(years) <= 1:
+        return None
+    yrs = sorted(years)
+    if len(yrs) <= 4:
+        return ", ".join(str(y) for y in yrs)
+    return f"{yrs[0]}–{yrs[-1]}"
+
 
 def _is_type_compatible(bd_type: str | None, fp_type: str | None) -> bool:
     if not bd_type or not fp_type:
@@ -646,6 +773,213 @@ def match_buildings(
                             _assign_record_primary_to_fp(r_idx, t_idx, "podium-tower-reroute", conf)
                             _detach_record_from_podium(r_idx, p_idx)
 
+    # Pass E: Reroute offset BD Tower records out of multi-phase 'ambiguous' Podiums
+    # onto their unmatched LandsD Tower polygons (e.g., K11 Artus, Marini, LP10, Southland)
+    amb_pod_bds: dict[int, list[int]] = {}
+    for p_idx, rec_list in fp_to_bd_records.items():
+        if _safe_str(fp_block_type[p_idx]) != "Podium" or fp_match_method[p_idx] != "ambiguous":
+            continue
+        cand_bds = [
+            r
+            for r in rec_list
+            if _safe_str(rec_building_type[r]) == "Tower"
+            and r not in reassigned_recs
+            and not _is_podium_only_bd(rec_addr_en[r], rec_addr_zh[r])
+        ]
+        if cand_bds:
+            amb_pod_bds[p_idx] = cand_bds
+
+    unm_towers_for_e = [
+        i
+        for i in unmatched_tower_indices
+        if fp_match_method[i] == "unmatched"
+        and (
+            (_safe_float(fp_height[i]) or 0.0) >= 15.0
+            or (_safe_float(fp_area_sqm[i]) or 0.0) >= 120.0
+        )
+        and not _NON_TOWER_FP_RE.search(_safe_str(fp_name_en[i]) or "")
+    ]
+    if amb_pod_bds and unm_towers_for_e:
+        amb_p_indices = list(amb_pod_bds.keys())
+        p_e_hits = gpd.sjoin(
+            fps_proj.iloc[unm_towers_for_e][["geometry"]],
+            fps_proj.iloc[amb_p_indices][["geometry"]],
+            how="inner",
+            predicate="intersects",
+        )
+        amb_pod_to_towers: dict[int, list[int]] = defaultdict(list)
+        for t_i, p_i in zip(p_e_hits.index.tolist(), p_e_hits["index_right"].tolist()):
+            t_idx, p_idx = int(t_i), int(p_i)
+            tg = fps_proj_geoms[t_idx]
+            pg = fps_proj_geoms[p_idx]
+            if tg.area <= 0:
+                continue
+            ov_frac = tg.intersection(pg).area / tg.area
+            if ov_frac >= 0.25:
+                amb_pod_to_towers[p_idx].append(t_idx)
+            else:
+                for r_idx in amb_pod_bds[p_idx]:
+                    pt = bd_pt_geoms.get(r_idx)
+                    near_hit = pt is not None and float(pt.distance(tg)) <= 2.0
+                    name_hit = (
+                        _name_match_score(
+                            rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[t_idx], fp_name_zh[t_idx]
+                        )
+                        >= 3
+                    )
+                    if near_hit or name_hit:
+                        amb_pod_to_towers[p_idx].append(t_idx)
+                        break
+
+        rerouted_out_of_amb_pod: dict[int, list[int]] = defaultdict(list)
+        for p_idx, bds in amb_pod_bds.items():
+            cand_ts = [t for t in dict.fromkeys(amb_pod_to_towers.get(p_idx, [])) if fp_match_method[t] == "unmatched"]
+            if not cand_ts:
+                continue
+
+            # Precompute year-conflicted towers (guards YMCA 1974/1991, Precious Blood 1996/2005)
+            year_conflicted_ts: set[int] = set()
+            for t_idx in cand_ts:
+                tg = fps_proj_geoms[t_idx]
+                yrs_for_t: set[int] = set()
+                for r_idx in bds:
+                    pt = bd_pt_geoms.get(r_idx)
+                    sc = _name_match_score(
+                        rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[t_idx], fp_name_zh[t_idx]
+                    )
+                    close_compat = pt is not None and float(pt.distance(tg)) <= 15.0 and sc >= 0
+                    if sc >= 3 or close_compat:
+                        yr = _safe_int(rec_permit_year[r_idx])
+                        if yr is not None:
+                            yrs_for_t.add(yr)
+                if len(yrs_for_t) > 1:
+                    year_conflicted_ts.add(t_idx)
+
+            used_bds: set[int] = set()
+            used_ts: set[int] = set()
+
+            # Step E1: Name/designator-confirmed (dist <= 30m, score >= 3)
+            e1_pairs: list[tuple[int, float, int, int]] = []
+            for r_idx in bds:
+                pt = bd_pt_geoms.get(r_idx)
+                if pt is None:
+                    continue
+                for t_idx in cand_ts:
+                    if t_idx in year_conflicted_ts:
+                        continue
+                    dist = float(pt.distance(fps_proj_geoms[t_idx]))
+                    if dist > 30.0:
+                        continue
+                    sc = _name_match_score(
+                        rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[t_idx], fp_name_zh[t_idx]
+                    )
+                    if sc >= 3:
+                        e1_pairs.append((sc, -dist, r_idx, t_idx))
+            e1_pairs.sort(reverse=True)
+            for _sc, _nd, r_idx, t_idx in e1_pairs:
+                if r_idx in used_bds or t_idx in used_ts or fp_match_method[t_idx] != "unmatched":
+                    continue
+                used_bds.add(r_idx)
+                used_ts.add(t_idx)
+                reassigned_recs.add(r_idx)
+                ambiguous_bd.discard(r_idx)
+                rerouted_out_of_amb_pod[p_idx].append(r_idx)
+                _assign_record_primary_to_fp(r_idx, t_idx, "podium-tower-reroute", "medium")
+
+            # Step E2: Strict unique-tower close proximity (dist <= 10.0m, no conflicting distinct name)
+            rem_bds = [r for r in bds if r not in used_bds]
+            rem_ts = [t for t in cand_ts if t not in used_ts and fp_match_method[t] == "unmatched"]
+            if rem_bds and rem_ts:
+                e2_cands: list[tuple[float, int, int]] = []
+                for r_idx in rem_bds:
+                    pt = bd_pt_geoms.get(r_idx)
+                    if pt is None:
+                        continue
+                    dists = sorted(
+                        (float(pt.distance(fps_proj_geoms[t_idx])), t_idx) for t_idx in rem_ts
+                    )
+                    best_dist, best_t = dists[0]
+                    if best_dist > 10.0 or best_t in year_conflicted_ts:
+                        continue
+                    if len(dists) > 1 and dists[1][0] <= 25.0 and (dists[1][0] - best_dist) < 10.0:
+                        continue
+                    sc = _name_match_score(
+                        rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[best_t], fp_name_zh[best_t]
+                    )
+                    if sc < 0:
+                        continue
+                    if _bd_has_distinct_conflicting_name(
+                        rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[best_t], fp_name_zh[best_t]
+                    ):
+                        continue
+                    # Year unanimity across ALL candidate BD Tower records within 25m of best_t
+                    tg = fps_proj_geoms[best_t]
+                    near_yrs: set[int] = set()
+                    for r2 in bds:
+                        pt2 = bd_pt_geoms.get(r2)
+                        if pt2 is None:
+                            continue
+                        sc2 = _name_match_score(
+                            rec_addr_en[r2], rec_addr_zh[r2], fp_name_en[best_t], fp_name_zh[best_t]
+                        )
+                        if sc2 >= 0 and float(pt2.distance(tg)) <= 25.0:
+                            yr2 = _safe_int(rec_permit_year[r2])
+                            if yr2 is not None:
+                                near_yrs.add(yr2)
+                    if len(near_yrs) > 1:
+                        continue
+                    e2_cands.append((best_dist, r_idx, best_t))
+                e2_cands.sort()
+                for _dist, r_idx, t_idx in e2_cands:
+                    if r_idx in used_bds or t_idx in used_ts or fp_match_method[t_idx] != "unmatched":
+                        continue
+                    used_bds.add(r_idx)
+                    used_ts.add(t_idx)
+                    reassigned_recs.add(r_idx)
+                    ambiguous_bd.discard(r_idx)
+                    rerouted_out_of_amb_pod[p_idx].append(r_idx)
+                    _assign_record_primary_to_fp(r_idx, t_idx, "podium-tower-reroute", "medium")
+
+        # Resolve any ambiguous podium whose remaining BD records now converge to a single year
+        for p_idx, moved_list in rerouted_out_of_amb_pod.items():
+            recs_on_pod = fp_to_bd_records.get(p_idx, [])
+            for r_moved in moved_list:
+                if r_moved in recs_on_pod:
+                    recs_on_pod.remove(r_moved)
+            if not recs_on_pod:
+                continue
+            rem_years = {_safe_int(rec_permit_year[r]) for r in recs_on_pod if pd.notna(rec_permit_year[r])}
+            if len(rem_years) == 1:
+                best_r = max(recs_on_pod, key=_rec_score)
+                _, bm, bc = assigned_bd_to_fp[best_r]
+                year_val = next(iter(rem_years))
+                fp_matched_id[p_idx] = rec_id[best_r]
+                fp_permit_year[p_idx] = year_val
+                fp_usage_en[p_idx] = _safe_str(rec_usage_en[best_r])
+                fp_district_en[p_idx] = _safe_str(rec_district_en[best_r])
+                fp_match_method[p_idx] = bm
+                fp_match_conf[p_idx] = bc
+                fid_s = fp_id_list[p_idx]
+                f_ne = _safe_str(fp_name_en[p_idx])
+                f_nt = _safe_str(fp_name_zh[p_idx])
+                f_h = _safe_float(fp_height[p_idx])
+                f_be = _safe_float(fp_base_elev[p_idx])
+                f_re = _safe_float(fp_roof_elev[p_idx])
+                f_st = _safe_int(fp_storeys[p_idx])
+                for r in recs_on_pod:
+                    _, m, c = assigned_bd_to_fp[r]
+                    ambiguous_bd.discard(r)
+                    rec_footprint_id[r] = fid_s
+                    rec_match_method[r] = m
+                    rec_match_conf[r] = c
+                    rec_name_en[r] = f_ne
+                    rec_name_zh[r] = f_nt
+                    rec_height[r] = f_h
+                    rec_base_elev[r] = f_be
+                    rec_roof_elev[r] = f_re
+                    if f_st is not None:
+                        rec_storeys[r] = f_st
+
     # Pass B: Swapped-type BD Podium points physically within a still-unmatched LandsD Tower
     still_unmatched_towers = [
         i
@@ -694,7 +1028,191 @@ def match_buildings(
             ):
                 _detach_record_from_podium(best_r, old_p_idx)
 
-    # Pass C: Conservative podium -> still-unmatched Tower inheritance (single-year + estate-name guard)
+    # Pass B2: Name-verified extended proximity (5–15m) for remaining unmatched BD records
+    b2_bd_indices = [
+        int(i)
+        for i in bd_pts.index.tolist()
+        if rec_match_method[int(i)] == "unmatched"
+        and rec_match_conf[int(i)] != "ambiguous"
+        and int(i) not in reassigned_recs
+    ]
+    b2_fp_indices = [
+        i
+        for i in range(n_fps)
+        if fp_match_method[i] == "unmatched"
+        and _safe_str(fp_block_type[i]) in ("Tower", "Podium")
+        and (_safe_str(fp_name_en[i]) or _safe_str(fp_name_zh[i]))
+    ]
+    if b2_bd_indices and b2_fp_indices:
+        b2_buf = gpd.GeoDataFrame(
+            geometry=bd_pts.loc[b2_bd_indices].geometry.buffer(15.0),
+            index=b2_bd_indices,
+            crs=CRS_HK1980,
+        )
+        b2_hits = gpd.sjoin(
+            b2_buf,
+            fps_proj.iloc[b2_fp_indices][["geometry"]],
+            how="inner",
+            predicate="intersects",
+        )
+        b2_by_rec: dict[int, list[tuple[int, float, int]]] = defaultdict(list)
+        for r_i, f_i in zip(b2_hits.index.tolist(), b2_hits["index_right"].tolist()):
+            r_idx, fp_idx = int(r_i), int(f_i)
+            if not _is_type_compatible(_safe_str(rec_building_type[r_idx]), _safe_str(fp_block_type[fp_idx])):
+                continue
+            pt = bd_pt_geoms.get(r_idx)
+            if pt is None:
+                continue
+            dist = float(pt.distance(fps_proj_geoms[fp_idx]))
+            if dist > 15.0:
+                continue
+            if not _is_strict_proximity_name_match(
+                rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[fp_idx], fp_name_zh[fp_idx]
+            ):
+                continue
+            sc = _name_match_score(
+                rec_addr_en[r_idx], rec_addr_zh[r_idx], fp_name_en[fp_idx], fp_name_zh[fp_idx]
+            )
+            b2_by_rec[r_idx].append((sc, -dist, fp_idx))
+
+        b2_fp_to_recs: dict[int, list[int]] = defaultdict(list)
+        for r_idx, cands in b2_by_rec.items():
+            cands.sort(reverse=True)
+            best_sc, neg_best_dist, best_fp = cands[0]
+            if len(cands) > 1 and cands[1][0] == best_sc and abs((-cands[1][1]) - (-neg_best_dist)) < 2.0:
+                continue
+            b2_fp_to_recs[best_fp].append(r_idx)
+
+        for fp_idx, r_list in b2_fp_to_recs.items():
+            if fp_match_method[fp_idx] != "unmatched":
+                continue
+            yrs = {_safe_int(rec_permit_year[r]) for r in r_list if pd.notna(rec_permit_year[r])}
+            if len(yrs) > 1:
+                continue
+            best_r = max(r_list, key=lambda r: (1 if pd.notna(rec_permit_year[r]) else 0))
+            _assign_record_primary_to_fp(best_r, fp_idx, "name-verified-proximity", "medium")
+            reassigned_recs.add(best_r)
+            fid_s = fp_id_list[fp_idx]
+            f_ne = _safe_str(fp_name_en[fp_idx])
+            f_nt = _safe_str(fp_name_zh[fp_idx])
+            f_h = _safe_float(fp_height[fp_idx])
+            f_be = _safe_float(fp_base_elev[fp_idx])
+            f_re = _safe_float(fp_roof_elev[fp_idx])
+            f_st = _safe_int(fp_storeys[fp_idx])
+            for r in r_list:
+                if r == best_r:
+                    continue
+                reassigned_recs.add(r)
+                rec_footprint_id[r] = fid_s
+                rec_match_method[r] = "name-verified-proximity"
+                rec_match_conf[r] = "medium"
+                rec_name_en[r] = f_ne
+                rec_name_zh[r] = f_nt
+                rec_height[r] = f_h
+                rec_base_elev[r] = f_be
+                rec_roof_elev[r] = f_re
+                if f_st is not None:
+                    rec_storeys[r] = f_st
+
+    # Pass D: Link unmatched Podiums sitting directly beneath single-year matched Tower(s)
+    # Run before Pass C so newly linked single-estate podiums cascade to agreeing sibling towers.
+    unm_podiums_d = [
+        i
+        for i in range(n_fps)
+        if _safe_str(fp_block_type[i]) == "Podium" and fp_match_method[i] == "unmatched"
+    ]
+    all_tower_indices_d = [i for i in range(n_fps) if _safe_str(fp_block_type[i]) == "Tower"]
+    if unm_podiums_d and all_tower_indices_d:
+        p_d_hits = gpd.sjoin(
+            fps_proj.iloc[all_tower_indices_d][["geometry"]],
+            fps_proj.iloc[unm_podiums_d][["geometry"]],
+            how="inner",
+            predicate="intersects",
+        )
+        pod_to_towers_d: dict[int, list[int]] = defaultdict(list)
+        for t_i, p_i in zip(p_d_hits.index.tolist(), p_d_hits["index_right"].tolist()):
+            t_idx, p_idx = int(t_i), int(p_i)
+            tg = fps_proj_geoms[t_idx]
+            pg = fps_proj_geoms[p_idx]
+            if tg.area <= 0 or tg.intersection(pg).area / tg.area < 0.50:
+                continue
+            t_be = _safe_float(fp_base_elev[t_idx])
+            p_be = _safe_float(fp_base_elev[p_idx])
+            if t_be is not None and p_be is not None and t_be < p_be - 3.0:
+                continue
+            pod_to_towers_d[p_idx].append(t_idx)
+
+        for p_idx, t_list in pod_to_towers_d.items():
+            matched_ts = [
+                t
+                for t in t_list
+                if fp_permit_year[t] is not None and fp_match_method[t] not in ("unmatched", "ambiguous")
+            ]
+            if not matched_ts:
+                continue
+            if any(fp_match_method[t] == "ambiguous" for t in t_list):
+                continue
+            m_years = {int(fp_permit_year[t]) for t in matched_ts if fp_permit_year[t] is not None}
+            if len(m_years) != 1:
+                continue
+
+            p_en, p_zh = fp_name_en[p_idx], fp_name_zh[p_idx]
+            podium_agreed = False
+            if _safe_str(p_en) or _safe_str(p_zh):
+                for mt in matched_ts:
+                    m_rid = fp_matched_id[mt]
+                    m_ri = rec_id_to_idx.get(m_rid) if m_rid else None
+                    m_ae = rec_addr_en[m_ri] if m_ri is not None else None
+                    m_az = rec_addr_zh[m_ri] if m_ri is not None else None
+                    if _estate_names_agree(p_en, p_zh, fp_name_en[mt], fp_name_zh[mt]) or _estate_names_agree(
+                        p_en, p_zh, m_ae, m_az
+                    ):
+                        podium_agreed = True
+                        break
+                if not podium_agreed and _is_institutional_podium(p_en, p_zh):
+                    continue
+
+            unm_sig_ts = [
+                t
+                for t in t_list
+                if fp_match_method[t] == "unmatched"
+                and (_safe_float(fp_height[t]) or 0.0) >= 15.0
+                and not _NON_TOWER_FP_RE.search(_safe_str(fp_name_en[t]) or "")
+            ]
+            skip_pod = False
+            for ut in unm_sig_ts:
+                if _safe_str(fp_name_en[ut]) or _safe_str(fp_name_zh[ut]):
+                    ok = any(
+                        _estate_names_agree(fp_name_en[ut], fp_name_zh[ut], fp_name_en[mt], fp_name_zh[mt])
+                        for mt in matched_ts
+                    ) or (podium_agreed and _estate_names_agree(fp_name_en[ut], fp_name_zh[ut], p_en, p_zh))
+                    if not ok:
+                        skip_pod = True
+                        break
+            if skip_pod:
+                continue
+
+            best_t = max(
+                matched_ts,
+                key=lambda t: (conf_rank.get(fp_match_conf[t], 0), _safe_float(fp_height[t]) or 0.0),
+            )
+            fp_matched_id[p_idx] = fp_matched_id[best_t]
+            fp_permit_year[p_idx] = fp_permit_year[best_t]
+            fp_usage_en[p_idx] = fp_usage_en[best_t]
+            fp_district_en[p_idx] = fp_district_en[best_t]
+            fp_match_method[p_idx] = "tower-linked-podium"
+            fp_match_conf[p_idx] = "medium"
+
+    # Refresh remaining unmatched towers after Passes E, B, B2, D
+    unmatched_tower_indices = [
+        i
+        for i in range(n_fps)
+        if _safe_str(fp_block_type[i]) == "Tower" and fp_match_method[i] == "unmatched"
+    ]
+
+    # Pass C: Conservative podium -> still-unmatched Tower inheritance
+    # C1: named towers >= 8m (single-year + estate-name guard)
+    # C2: unnamed stepped/terraced tower sub-blocks >= 8m (e.g., H Zentre)
     eligible_podiums = [
         i
         for i in range(n_fps)
@@ -703,22 +1221,24 @@ def match_buildings(
         and fp_permit_year[i] is not None
         and fp_matched_id[i] is not None
     ]
-    p_c_towers = [
+    p_c1_towers = [
         i
         for i in unmatched_tower_indices
         if fp_match_method[i] == "unmatched"
-        and (_safe_float(fp_height[i]) or 0.0) >= 15.0
+        and (_safe_float(fp_height[i]) or 0.0) >= 8.0
         and not _NON_TOWER_FP_RE.search(_safe_str(fp_name_en[i]) or "")
         and (_safe_str(fp_name_en[i]) or _safe_str(fp_name_zh[i]))
     ]
-    if eligible_podiums and p_c_towers:
+    pod_sibling_years: dict[int, set[int]] = defaultdict(set)
+    pod_sibling_names: dict[int, list[tuple[Any, Any]]] = defaultdict(list)
+    pod_sibling_t_indices: dict[int, list[int]] = defaultdict(list)
+
+    if eligible_podiums:
         non_unmatched_towers = [
             i
             for i in range(n_fps)
             if _safe_str(fp_block_type[i]) == "Tower" and fp_match_method[i] != "unmatched"
         ]
-        pod_sibling_years: dict[int, set[int]] = defaultdict(set)
-        pod_sibling_names: dict[int, list[tuple[Any, Any]]] = defaultdict(list)
         if non_unmatched_towers:
             sib_hits = gpd.sjoin(
                 fps_proj.iloc[non_unmatched_towers][["geometry"]],
@@ -737,9 +1257,11 @@ def match_buildings(
                 elif fp_permit_year[t_idx] is not None:
                     pod_sibling_years[p_idx].add(int(fp_permit_year[t_idx]))
                     pod_sibling_names[p_idx].append((fp_name_en[t_idx], fp_name_zh[t_idx]))
+                    pod_sibling_t_indices[p_idx].append(t_idx)
 
+    if eligible_podiums and p_c1_towers:
         p_c_hits = gpd.sjoin(
-            fps_proj.iloc[p_c_towers][["geometry"]],
+            fps_proj.iloc[p_c1_towers][["geometry"]],
             fps_proj.iloc[eligible_podiums][["geometry"]],
             how="inner",
             predicate="intersects",
@@ -784,10 +1306,84 @@ def match_buildings(
             fp_district_en[t_idx] = fp_district_en[p_idx]
             fp_match_method[t_idx] = "podium-inherited"
             fp_match_conf[t_idx] = "medium"
+            pod_sibling_years[p_idx].add(p_yr)
+            pod_sibling_t_indices[p_idx].append(t_idx)
+
+    # Pass C2: Unnamed stepped/terraced tower sub-blocks (e.g., H Zentre) on single-year podiums
+    p_c2_towers = [
+        i
+        for i in unmatched_tower_indices
+        if fp_match_method[i] == "unmatched"
+        and (_safe_float(fp_height[i]) or 0.0) >= 8.0
+        and _safe_str(fp_name_en[i]) is None
+        and _safe_str(fp_name_zh[i]) is None
+    ]
+    if eligible_podiums and p_c2_towers:
+        p_c2_hits = gpd.sjoin(
+            fps_proj.iloc[p_c2_towers][["geometry"]],
+            fps_proj.iloc[eligible_podiums][["geometry"]],
+            how="inner",
+            predicate="intersects",
+        )
+        t_to_pods_c2: dict[int, list[tuple[int, float]]] = defaultdict(list)
+        for t_i, p_i in zip(p_c2_hits.index.tolist(), p_c2_hits["index_right"].tolist()):
+            t_idx, p_idx = int(t_i), int(p_i)
+            tg = fps_proj_geoms[t_idx]
+            pg = fps_proj_geoms[p_idx]
+            if tg.area <= 0:
+                continue
+            ov_frac = tg.intersection(pg).area / tg.area
+            if ov_frac >= 0.80:
+                t_to_pods_c2[t_idx].append((p_idx, ov_frac))
+
+        for t_idx, plist in t_to_pods_c2.items():
+            p_years = {int(fp_permit_year[p_i]) for p_i, _ in plist if fp_permit_year[p_i] is not None}
+            if len(p_years) != 1:
+                continue
+            p_idx, _ = max(plist, key=lambda pair: pair[1])
+            p_yr = int(fp_permit_year[p_idx])  # type: ignore[arg-type]
+            sib_yrs = pod_sibling_years.get(p_idx, set())
+            if sib_yrs != {p_yr}:
+                continue
+            sibs = [s for s in pod_sibling_t_indices.get(p_idx, []) if fp_matched_id[s] is not None]
+            if not sibs:
+                continue
+            tg = fps_proj_geoms[t_idx]
+            t_be = _safe_float(fp_base_elev[t_idx])
+            best_sib: tuple[int, float, int] | None = None  # (same_base_flag, -dist, s_idx)
+            for s_idx in sibs:
+                dist_s = float(tg.distance(fps_proj_geoms[s_idx]))
+                s_be = _safe_float(fp_base_elev[s_idx])
+                same_base = t_be is not None and s_be is not None and abs(t_be - s_be) <= 1.5
+                if dist_s <= 1.0 or same_base:
+                    cand = (1 if same_base else 0, -dist_s, s_idx)
+                    if best_sib is None or cand > best_sib:
+                        best_sib = cand
+            if best_sib is None:
+                continue
+            st = best_sib[2]
+            fp_matched_id[t_idx] = fp_matched_id[st]
+            fp_permit_year[t_idx] = p_yr
+            fp_usage_en[t_idx] = fp_usage_en[st]
+            fp_district_en[t_idx] = fp_district_en[st]
+            fp_match_method[t_idx] = "podium-inherited"
+            fp_match_conf[t_idx] = "medium"
+
+    fp_ambiguous_years: list[str | None] = [None] * n_fps
+    for fp_idx in range(n_fps):
+        if fp_match_method[fp_idx] == "ambiguous":
+            yrs = {
+                _safe_int(rec_permit_year[r])
+                for r in fp_to_bd_records.get(fp_idx, [])
+                if pd.notna(rec_permit_year[r])
+            }
+            fp_ambiguous_years[fp_idx] = _format_ambiguous_years({y for y in yrs if y is not None})
 
     matched_polygons = sum(1 for m in fp_match_method if m not in ("unmatched", "ambiguous"))
+    ambiguous_polygons = sum(1 for m in fp_match_method if m == "ambiguous")
     rerouted_tower_fps = sum(1 for m in fp_match_method if m == "podium-tower-reroute")
     swapped_type_tower_fps = sum(1 for m in fp_match_method if m == "swapped-type-containment")
+    name_verified_prox_fps = sum(1 for m in fp_match_method if m == "name-verified-proximity")
     podium_inherited_tower_fps = sum(1 for m in fp_match_method if m == "podium-inherited")
     tower_linked_podium_fps = sum(1 for m in fp_match_method if m == "tower-linked-podium")
 
@@ -808,6 +1404,7 @@ def match_buildings(
     fps["districtEn"] = fp_district_en
     fps["matchMethod"] = fp_match_method
     fps["matchConfidence"] = fp_match_conf
+    fps["ambiguousYears"] = fp_ambiguous_years
 
     output_parquet.parent.mkdir(parents=True, exist_ok=True)
     records.to_parquet(output_parquet, index=False)
@@ -855,6 +1452,7 @@ def match_buildings(
         "matchedByProximity": int(method_counts.get("verified-proximity", 0)),
         "reroutedTowerFootprints": rerouted_tower_fps,
         "swappedTypeTowerFootprints": swapped_type_tower_fps,
+        "nameVerifiedProximityFootprints": name_verified_prox_fps,
         "podiumInheritedTowerFootprints": podium_inherited_tower_fps,
         "towerLinkedPodiumFootprints": tower_linked_podium_fps,
         "matchedAgeRecordsInBbox": matched_in_bbox,

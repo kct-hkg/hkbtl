@@ -17,7 +17,7 @@ import {
 } from '../map/expressions';
 import { getHighlightColor, getSelectedColor, getSelectedStrokeColor, getYearColor } from '../map/palette';
 import { useAppStore } from '../stores/appStore';
-import type { BasemapMode, BuildingDetail, MatchConfidence, Theme } from '../types/building';
+import type { BasemapMode, BuildingDetail, FootprintNoteReason, MatchConfidence, Theme } from '../types/building';
 import { buildUrlSearch, parseUrlState } from '../utils/urlState';
 
 type EffectiveStyleKey = 'dark' | 'light' | 'satellite';
@@ -182,8 +182,10 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         filter: extrFilter,
         paint: {
           'fill-extrusion-color': building3dColorExpr,
-          'fill-extrusion-height': s.view3D ? ['to-number', ['get', 'h'], 0] : 0,
-          'fill-extrusion-base': 0,
+          'fill-extrusion-height': s.view3D
+            ? ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]
+            : 0,
+          'fill-extrusion-base': s.view3D ? ['to-number', ['get', 'eb'], 0] : 0,
           'fill-extrusion-opacity': s.view3D ? (isSatellite ? 0.84 : 0.92) : 0.78,
           'fill-extrusion-vertical-gradient': true,
         },
@@ -354,6 +356,8 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
             storeys: typeof p.st === 'number' ? p.st : null,
             matchConfidence: ((p.mc as MatchConfidence) || 'unmatched'),
             matchMethod: (p.mm as string | null) || null,
+            noteReason: ((p.nr as FootprintNoteReason | undefined) || null),
+            ambiguousYears: typeof p.ay === 'string' && p.ay ? p.ay : null,
             lat: e.lngLat.lat,
             lng: e.lngLat.lng,
           };
@@ -487,7 +491,14 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
       map.setPaintProperty(
         LYR_EXTRUSION,
         'fill-extrusion-height',
-        view3D ? ['to-number', ['get', 'h'], 0] : 0
+        view3D
+          ? ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]
+          : 0
+      );
+      map.setPaintProperty(
+        LYR_EXTRUSION,
+        'fill-extrusion-base',
+        view3D ? ['to-number', ['get', 'eb'], 0] : 0
       );
       map.setPaintProperty(
         LYR_EXTRUSION,
