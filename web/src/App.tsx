@@ -233,15 +233,16 @@ export function App() {
         districts={statistics?.byDistrict ?? []}
       />
 
-      <YearDisplay statistics={statistics} marketStats={marketStats} />
+      <div className="left-hud-rail">
+        <YearDisplay statistics={statistics} marketStats={marketStats} />
+        <Legend />
+      </div>
 
       <MapControls
         mapInstance={mapInstance}
         onCopyLink={() => copyShareUrl()}
         onExportPng={handleExportPng}
       />
-
-      <Legend />
 
       <BuildingPanel
         detailsMap={detailsMap}

@@ -369,18 +369,33 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
-/* Year Display Card (Top-Left Floating) */
-.year-card {
+/* Left HUD Rail (Year Card + Legend stacked without overlap) */
+.left-hud-rail {
   position: absolute;
   top: 66px;
+  bottom: 14px;
   left: 16px;
   z-index: var(--z-hud);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+
+/* Year Display Card (Top-Left in rail) */
+.year-card {
   width: 236px;
   padding: 14px 16px;
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  pointer-events: auto;
+  flex-shrink: 0;
+  max-height: 60%;
+  overflow-y: auto;
 }
 
 .year-hero {
@@ -525,15 +540,14 @@ select:focus-visible {
   background: var(--surface-active);
 }
 
-/* Legend (Bottom-Left) */
+/* Legend (Bottom-Left in rail) */
 .legend-card {
-  position: absolute;
-  bottom: 132px;
-  left: 16px;
-  z-index: var(--z-hud);
   padding: 10px 12px;
   border-radius: var(--radius-md);
   width: 178px;
+  pointer-events: auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .legend-header {
@@ -616,7 +630,7 @@ select:focus-visible {
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-hud);
-  width: min(760px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 420px));
   padding: 10px 16px 8px;
   border-radius: var(--radius-lg);
   display: flex;
@@ -1152,6 +1166,36 @@ select:focus-visible {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
+/* Compact Vertical Spacing for Short Desktop Viewports */
+@media (min-width: 901px) and (max-height: 820px) {
+  .year-card {
+    padding: 11px 14px;
+    gap: 7px;
+  }
+
+  .year-number {
+    font-size: 34px;
+  }
+
+  .legend-card {
+    padding: 8px 11px;
+  }
+
+  .legend-list {
+    gap: 1px;
+  }
+
+  .legend-item {
+    padding: 2px 5px;
+    font-size: 10.5px;
+  }
+
+  .legend-footer {
+    margin-top: 4px;
+    padding-top: 5px;
+  }
+}
+
 /* Mobile Responsive Layout */
 @media (max-width: 900px) {
   .top-bar {
@@ -1222,12 +1266,17 @@ select:focus-visible {
     display: none;
   }
 
-  .year-card {
+  .left-hud-rail {
     top: 106px;
+    bottom: auto;
     left: 10px;
+  }
+
+  .year-card {
     width: 158px;
     padding: 10px 12px;
     gap: 6px;
+    max-height: none;
   }
 
   .year-number {
