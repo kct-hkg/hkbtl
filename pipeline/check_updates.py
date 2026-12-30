@@ -270,6 +270,18 @@ def decide_actions(
     return run_market, run_full
 
 
+def build_landsd_cache_key(current: dict[str, Any]) -> str:
+    """Build deterministic cache key from LandsD upstream feature count and max date stamp."""
+    info = (current.get("buildings") or {}).get("landsdFootprints")
+    if not isinstance(info, dict):
+        return "unknown"
+    cnt = info.get("featureCount")
+    max_ds = info.get("maxDateStamp")
+    if cnt is None or max_ds is None:
+        return "unknown"
+    return f"{cnt}-{max_ds}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Check HKSAR open data endpoints for updates")
     parser.add_argument(
@@ -329,10 +341,11 @@ def main() -> None:
     )
 
     changed_str = ",".join(diff["changedSources"])
+    landsd_key = build_landsd_cache_key(current)
     print(
         f"[check] mode={args.mode} force={args.force} | "
         f"run_market={str(run_market).lower()} run_full={str(run_full).lower()} | "
-        f"changed={changed_str or 'none'} | probe_errors={len(errors)}"
+        f"changed={changed_str or 'none'} | landsd_key={landsd_key} | probe_errors={len(errors)}"
     )
 
     if args.github_output is not None:
@@ -341,6 +354,7 @@ def main() -> None:
             fh.write(f"run_market={str(run_market).lower()}\n")
             fh.write(f"run_full={str(run_full).lower()}\n")
             fh.write(f"changed_sources={changed_str}\n")
+            fh.write(f"landsd_key={landsd_key}\n")
 
     if args.write:
         merged = merge_fingerprints(previous, current, scope=args.write_scope)

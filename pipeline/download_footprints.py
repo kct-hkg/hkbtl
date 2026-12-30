@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import random
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -10,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from pipeline.config import (
     DEFAULT_FOOTPRINT_REGION,
@@ -28,9 +31,55 @@ REST_OUT_FIELDS = (
     "OBJECTID,BuildingID,BuildingCSUID,BuildingBlockType,"
     "BuildingNameEN,BuildingNameTC,BaseHeight,TopHeight,Storeys,DateStamp,Status"
 )
+_WAF_BACKOFF_S: tuple[int, ...] = (20, 45, 70, 95, 120, 150)
+_GENERAL_BACKOFF_S: tuple[int, ...] = (3, 6, 12, 24, 45, 60)
+_OID_BOUNDS_BACKOFF_S: tuple[int, ...] = (5, 15, 35)
 
 
-def _fetch_rest_oid_bounds() -> tuple[int, int, int]:
+class _RateController:
+    """Thread-safe pacer and shared cooldown coordinator for CSDI MapServer requests."""
+
+    def __init__(self, min_interval_s: float = 0.85) -> None:
+        self._min_interval_s = max(0.0, float(min_interval_s))
+        self._lock = threading.Lock()
+        self._next_slot = 0.0
+        self._cooldown_until = 0.0
+
+    def wait_turn(self) -> None:
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                target = max(now, self._next_slot, self._cooldown_until)
+                wait_s = target - now
+                if wait_s <= 0.0:
+                    self._next_slot = now + self._min_interval_s
+                    return
+            time.sleep(min(wait_s, 5.0))
+
+    def trigger_cooldown(self, seconds: float) -> None:
+        with self._lock:
+            until = time.monotonic() + max(0.0, seconds)
+            if until > self._cooldown_until:
+                self._cooldown_until = until
+            if until > self._next_slot:
+                self._next_slot = until
+
+
+def _parse_retry_after(resp: requests.Response) -> float:
+    raw = resp.headers.get("Retry-After")
+    if not raw:
+        return 0.0
+    try:
+        val = float(raw.strip())
+        return max(0.0, val)
+    except ValueError:
+        return 0.0
+
+
+def _fetch_rest_oid_bounds(
+    session: requests.Session | None = None,
+    retries: int = 4,
+) -> tuple[int, int, int]:
     """Query active feature count and OBJECTID min/max from LandsD MapServer."""
     params = {
         "where": "Status='Active'",
@@ -43,21 +92,35 @@ def _fetch_rest_oid_bounds() -> tuple[int, int, int]:
         ),
         "f": "json",
     }
-    resp = requests.get(
-        LANDSD_MAPSERVER_QUERY_URL,
-        params=params,
-        headers={"User-Agent": HTTP_USER_AGENT},
-        timeout=HTTP_TIMEOUT_S,
-    )
-    resp.raise_for_status()
-    attrs = resp.json()["features"][0]["attributes"]
-    return int(attrs["cnt"]), int(attrs["min_oid"]), int(attrs["max_oid"])
+    headers = {"User-Agent": HTTP_USER_AGENT, "Accept": "application/json"}
+    getter = session.get if session is not None else requests.get
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = getter(
+                LANDSD_MAPSERVER_QUERY_URL,
+                params=params,
+                headers=headers,
+                timeout=HTTP_TIMEOUT_S,
+            )
+            resp.raise_for_status()
+            attrs = resp.json()["features"][0]["attributes"]
+            return int(attrs["cnt"]), int(attrs["min_oid"]), int(attrs["max_oid"])
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            if attempt < retries:
+                wait_s = _OID_BOUNDS_BACKOFF_S[min(attempt - 1, len(_OID_BOUNDS_BACKOFF_S) - 1)]
+                print(f"[footprints] OID bounds attempt {attempt}/{retries} failed ({exc}); retrying in {wait_s}s ...")
+                time.sleep(wait_s)
+    raise RuntimeError(f"LandsD REST OID bounds query failed after {retries} attempts: {last_err}")
 
 
 def _fetch_rest_chunk(
     lo: int,
     hi: int,
-    retries: int = 4,
+    retries: int = 7,
+    session: requests.Session | None = None,
+    rate_controller: _RateController | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch a single OBJECTID range chunk from LandsD MapServer as GeoJSON features."""
     params = {
@@ -67,13 +130,17 @@ def _fetch_rest_chunk(
         "geometryPrecision": "6",
         "f": "geojson",
     }
+    headers = {"User-Agent": HTTP_USER_AGENT, "Accept": "application/geo+json, application/json"}
+    getter = session.get if session is not None else requests.get
     last_err: Exception | None = None
     for attempt in range(1, retries + 1):
+        if rate_controller is not None:
+            rate_controller.wait_turn()
         try:
-            resp = requests.get(
+            resp = getter(
                 LANDSD_MAPSERVER_QUERY_URL,
                 params=params,
-                headers={"User-Agent": HTTP_USER_AGENT},
+                headers=headers,
                 timeout=HTTP_TIMEOUT_S,
             )
             resp.raise_for_status()
@@ -81,17 +148,38 @@ def _fetch_rest_chunk(
             if data.get("type") != "FeatureCollection":
                 raise ValueError(f"Unexpected REST response for OBJECTID {lo}..{hi}: {list(data.keys())}")
             return list(data.get("features", []))
+        except requests.HTTPError as exc:
+            last_err = exc
+            status = exc.response.status_code if exc.response is not None else None
+            if attempt < retries:
+                if status in (403, 429):
+                    retry_after = _parse_retry_after(exc.response) if exc.response is not None else 0.0
+                    base_wait = _WAF_BACKOFF_S[min(attempt - 1, len(_WAF_BACKOFF_S) - 1)]
+                    wait_s = max(retry_after, base_wait + random.uniform(0.5, 3.0))
+                    print(
+                        f"[footprints] HTTP {status} on OBJECTID {lo}..{hi} "
+                        f"(attempt {attempt}/{retries}); cooling down {wait_s:.0f}s ..."
+                    )
+                    if rate_controller is not None:
+                        rate_controller.trigger_cooldown(wait_s)
+                    else:
+                        time.sleep(wait_s)
+                else:
+                    base_wait = _GENERAL_BACKOFF_S[min(attempt - 1, len(_GENERAL_BACKOFF_S) - 1)]
+                    time.sleep(base_wait + random.uniform(0.2, 1.5))
         except Exception as exc:  # noqa: BLE001
             last_err = exc
             if attempt < retries:
-                time.sleep(attempt * 2)
+                base_wait = _GENERAL_BACKOFF_S[min(attempt - 1, len(_GENERAL_BACKOFF_S) - 1)]
+                time.sleep(base_wait + random.uniform(0.2, 1.5))
     raise RuntimeError(f"LandsD REST chunk {lo}..{hi} failed after {retries} attempts: {last_err}")
 
 
 def _download_full_rest(
     output_dir: Path,
     force: bool = False,
-    max_workers: int = 6,
+    max_workers: int = 2,
+    min_interval_s: float = 0.85,
 ) -> Path:
     """Download all Active LandsD building footprints across Hong Kong to NDJSON."""
     ndjson_path = output_dir / "buildings-full.ndjson"
@@ -105,48 +193,64 @@ def _download_full_rest(
         )
         return ndjson_path
 
-    expected_cnt, min_oid, max_oid = _fetch_rest_oid_bounds()
-    ranges: list[tuple[int, int]] = []
-    cur = min_oid
-    while cur <= max_oid:
-        hi = min(cur + LANDSD_REST_BATCH_SIZE - 1, max_oid)
-        ranges.append((cur, hi))
-        cur = hi + 1
-
-    print(
-        f"[footprints] Downloading full-HK LandsD buildings via MapServer REST "
-        f"(expected={expected_cnt:,}, OBJECTID {min_oid}..{max_oid}, {len(ranges)} chunks, {max_workers} workers) ..."
-    )
-
+    rate_controller = _RateController(min_interval_s=min_interval_s)
     tmp_path = output_dir / "buildings-full.ndjson.tmp"
     seen_oids: set[int] = set()
     written = 0
     done_chunks = 0
     t0 = time.time()
 
-    with tmp_path.open("w", encoding="utf-8") as fh:
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            futures = {pool.submit(_fetch_rest_chunk, lo, hi): (lo, hi) for lo, hi in ranges}
-            for fut in as_completed(futures):
-                feats = fut.result()
-                done_chunks += 1
-                for feat in feats:
-                    oid = feat.get("properties", {}).get("OBJECTID")
-                    if oid is None:
-                        continue
-                    oid_int = int(oid)
-                    if oid_int in seen_oids:
-                        continue
-                    seen_oids.add(oid_int)
-                    fh.write(json.dumps(feat, ensure_ascii=False, separators=(",", ":")))
-                    fh.write("\n")
-                    written += 1
-                if done_chunks % 15 == 0 or done_chunks == len(ranges):
-                    elapsed = time.time() - t0
-                    print(
-                        f"  chunk {done_chunks}/{len(ranges)} | written={written:,}/{expected_cnt:,} "
-                        f"| elapsed={elapsed:.1f}s"
-                    )
+    with requests.Session() as session:
+        adapter = HTTPAdapter(pool_connections=max_workers, pool_maxsize=max_workers)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+
+        expected_cnt, min_oid, max_oid = _fetch_rest_oid_bounds(session=session)
+        ranges: list[tuple[int, int]] = []
+        cur = min_oid
+        while cur <= max_oid:
+            hi = min(cur + LANDSD_REST_BATCH_SIZE - 1, max_oid)
+            ranges.append((cur, hi))
+            cur = hi + 1
+
+        print(
+            f"[footprints] Downloading full-HK LandsD buildings via MapServer REST "
+            f"(expected={expected_cnt:,}, OBJECTID {min_oid}..{max_oid}, "
+            f"{len(ranges)} chunks, {max_workers} workers, {min_interval_s:.2f}s interval) ..."
+        )
+
+        with tmp_path.open("w", encoding="utf-8") as fh:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = {
+                    pool.submit(
+                        _fetch_rest_chunk,
+                        lo,
+                        hi,
+                        session=session,
+                        rate_controller=rate_controller,
+                    ): (lo, hi)
+                    for lo, hi in ranges
+                }
+                for fut in as_completed(futures):
+                    feats = fut.result()
+                    done_chunks += 1
+                    for feat in feats:
+                        oid = feat.get("properties", {}).get("OBJECTID")
+                        if oid is None:
+                            continue
+                        oid_int = int(oid)
+                        if oid_int in seen_oids:
+                            continue
+                        seen_oids.add(oid_int)
+                        fh.write(json.dumps(feat, ensure_ascii=False, separators=(",", ":")))
+                        fh.write("\n")
+                        written += 1
+                    if done_chunks % 15 == 0 or done_chunks == len(ranges):
+                        elapsed = time.time() - t0
+                        print(
+                            f"  chunk {done_chunks}/{len(ranges)} | written={written:,}/{expected_cnt:,} "
+                            f"| elapsed={elapsed:.1f}s"
+                        )
 
     tmp_path.replace(ndjson_path)
 

@@ -40,6 +40,7 @@ jobs:
       run_market: ${{ steps.probe.outputs.run_market }}
       run_full: ${{ steps.probe.outputs.run_full }}
       changed_sources: ${{ steps.probe.outputs.changed_sources }}
+      landsd_key: ${{ steps.probe.outputs.landsd_key }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -148,8 +149,22 @@ jobs:
       - name: Install web dependencies
         run: npm --prefix web ci
 
+      - name: Cache LandsD 3D footprints by upstream snapshot key
+        if: needs.check.outputs.landsd_key != 'unknown' && github.event.inputs.force != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/lands-department/buildings-full.ndjson
+            data/raw/lands-department/buildings-full-manifest.json
+          key: landsd-footprints-${{ needs.check.outputs.landsd_key }}
+
       - name: Run full geospatial pipeline
-        run: python -m pipeline.run --stage all --force
+        run: |
+          FORCE_FLAG=""
+          if [[ "${{ github.event.inputs.force }}" == "true" ]]; then
+            FORCE_FLAG="--force"
+          fi
+          python -m pipeline.run --stage all ${FORCE_FLAG}
 
       - name: Run Python and frontend safety tests
         run: |

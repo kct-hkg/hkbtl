@@ -1058,5 +1058,91 @@ class TestIrregularityFixesAndNotes:
         assert classify_unmatched_footprint("Tower", "Discovery Bay Fire Station", "愉景灣消防局", "unmatched") == "named"
 
 
+class TestCsdiRateLimitingAndCacheKey:
+    def test_build_landsd_cache_key(self) -> None:
+        from pipeline.check_updates import build_landsd_cache_key
+
+        assert build_landsd_cache_key({"buildings": {"landsdFootprints": {"featureCount": 341716, "maxDateStamp": 1797292800000}}}) == "341716-1797292800000"
+        assert build_landsd_cache_key({"buildings": {"landsdFootprints": None}}) == "unknown"
+        assert build_landsd_cache_key({"buildings": {"landsdFootprints": {"featureCount": 341716}}}) == "unknown"
+        assert build_landsd_cache_key({}) == "unknown"
+
+    def test_rate_controller_pacing_and_shared_cooldown(self, monkeypatch) -> None:
+        from pipeline import download_footprints as df_mod
+
+        fake_now = [100.0]
+        sleeps: list[float] = []
+
+        def fake_monotonic() -> float:
+            return fake_now[0]
+
+        def fake_sleep(secs: float) -> None:
+            sleeps.append(secs)
+            fake_now[0] += secs
+
+        monkeypatch.setattr(df_mod.time, "monotonic", fake_monotonic)
+        monkeypatch.setattr(df_mod.time, "sleep", fake_sleep)
+
+        rc = df_mod._RateController(min_interval_s=0.85)
+        rc.wait_turn()
+        assert fake_now[0] == 100.0
+        assert sleeps == []
+
+        rc.wait_turn()
+        assert round(fake_now[0], 2) == 100.85
+        assert len(sleeps) == 1 and round(sleeps[0], 2) == 0.85
+
+        rc.trigger_cooldown(12.0)
+        rc.wait_turn()
+        # Cooldown enforced in <= 5.0s increments until target reached
+        assert max(sleeps) <= 5.0
+        assert round(fake_now[0], 2) == 112.85
+
+    def test_fetch_rest_chunk_retries_after_403_with_retry_after(self, monkeypatch) -> None:
+        import requests
+        from pipeline import download_footprints as df_mod
+
+        calls = {"n": 0}
+        cooldowns: list[float] = []
+
+        class _FakeResp:
+            def __init__(self, status_code: int, payload: dict, headers: dict | None = None) -> None:
+                self.status_code = status_code
+                self._payload = payload
+                self.headers = headers or {}
+
+            def raise_for_status(self) -> None:
+                if self.status_code >= 400:
+                    raise requests.HTTPError(f"{self.status_code} Client Error", response=self)
+
+            def json(self) -> dict:
+                return self._payload
+
+        class _FakeSession:
+            def get(self, url, params=None, headers=None, timeout=None):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return _FakeResp(403, {}, headers={"Retry-After": "65"})
+                return _FakeResp(200, {"type": "FeatureCollection", "features": [{"properties": {"OBJECTID": 285001}}]})
+
+        class _FakeRC:
+            def wait_turn(self) -> None:
+                return None
+
+            def trigger_cooldown(self, seconds: float) -> None:
+                cooldowns.append(seconds)
+
+        monkeypatch.setattr(df_mod.time, "sleep", lambda _s: None)
+        monkeypatch.setattr(df_mod.random, "uniform", lambda _a, _b: 1.0)
+
+        feats = df_mod._fetch_rest_chunk(
+            285001, 288000, retries=3, session=_FakeSession(), rate_controller=_FakeRC()
+        )
+        assert len(feats) == 1
+        assert calls["n"] == 2
+        assert cooldowns == [65.0]
+
+
+
 
 
