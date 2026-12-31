@@ -190,5 +190,7 @@
   "noteMissingPermitDate": "Buildings Department's official dataset omits the occupation permit date for this record, so its age cannot be computed.",
   "notePointAmbiguous": "This BD permit overlaps other years on a shared multi-phase footprint, so it is shown as a map point rather than bound to a single 3D block.",
   "notePointNoFootprint": "No verified Lands Department 3D footprint matched this BD coordinate (e.g. recent redevelopment, coordinate offset, or demolished block), so it is shown as a point only.",
-  "noteHeightMissing": "Lands Department's 3D dataset lacks valid roof/base elevation for this footprint, so it is rendered flat in 2D."
+  "noteHeightMissing": "Lands Department's 3D dataset lacks valid roof/base elevation for this footprint, so it is rendered flat in 2D.",
+  "aboutDirectoryLabel": "Browse Directory",
+  "aboutDirectoryLink": "18 Districts, Private Estates & Public Housing Index →"
 }

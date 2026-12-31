@@ -112,6 +112,17 @@ export function AboutModal({ statistics, metadata, marketStats }: AboutModalProp
                   </span>
                 </div>
               )}
+              <div className="detail-row">
+                <span className="detail-key">{t(language, 'aboutDirectoryLabel')}</span>
+                <span className="detail-val">
+                  <a
+                    href="/directory.html"
+                    style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 500 }}
+                  >
+                    {t(language, 'aboutDirectoryLink')}
+                  </a>
+                </span>
+              </div>
             </div>
           </div>
         )}

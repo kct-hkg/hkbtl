@@ -10,6 +10,14 @@ web/public/data/building-details.json
 web/public/data/details/
 web/public/data/search-index.json
 
+# Generated SEO directory, estate/district pages, sitemap & llms.txt (reproducible via `python -m pipeline.run --stage seo`)
+web/public/llms.txt
+web/public/sitemap.xml
+web/public/directory.html
+web/public/districts/
+web/public/estates/
+web/public/public-housing/
+
 # Python
 pipeline/.venv/
 __pycache__/

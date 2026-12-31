@@ -11,10 +11,15 @@ RAW_BD_DIR = DATA_DIR / "raw" / "buildings-department"
 RAW_LANDSD_DIR = DATA_DIR / "raw" / "lands-department"
 RAW_RVD_DIR = DATA_DIR / "raw" / "rvd"
 RAW_MARKET_DIR = DATA_DIR / "raw" / "market"
+RAW_ESTATES_DIR = DATA_DIR / "raw" / "estates"
 PROCESSED_DIR = DATA_DIR / "processed"
 REPORTS_DIR = DATA_DIR / "reports"
 DOCS_DIR = ROOT_DIR / "docs"
-WEB_PUBLIC_DATA_DIR = ROOT_DIR / "web" / "public" / "data"
+WEB_PUBLIC_DIR = ROOT_DIR / "web" / "public"
+WEB_PUBLIC_DATA_DIR = WEB_PUBLIC_DIR / "data"
+
+# Public website origin for canonical URLs, sitemap, JSON-LD, and llms.txt
+SITE_ORIGIN = "https://hkbtl.kcth.dev"
 
 # Official Hong Kong government open data endpoints
 BD_DATASET_PAGE = "https://data.gov.hk/en-data/dataset/hk-bd-opendata-building-information"
@@ -52,6 +57,34 @@ HA_TPS_DATASET_PAGE = "https://data.gov.hk/en-data/dataset/hk-housing-tpssale-tp
 HA_TPS_EN_URL = "https://data.housingauthority.gov.hk/dataset/hass/tps_sale_transactions_en.json"
 HA_TPS_TC_URL = "https://data.housingauthority.gov.hk/dataset/hass/tps_sale_transactions_tc.json"
 SQFT_PER_SQM = 10.7639104167
+
+# Official Public Housing & Major Estate Catalogs (DATA.GOV.HK)
+HA_PRH_ESTATES_URL = "https://www.housingauthority.gov.hk/datagovhk/prh-estates.json"
+HA_HOS_COURTS_URL = "https://www.housingauthority.gov.hk/datagovhk/hos-courts.json"
+HKHS_ENDPOINTS: dict[str, tuple[str, str, str]] = {
+    "rental": (
+        "https://www.hkhs.com/api/json?type=ha&id=4_5",
+        "HKHS Rental Estate",
+        "房協出租屋邨",
+    ),
+    "ffs": (
+        "https://www.hkhs.com/api/json?type=ha&id=1",
+        "HKHS Flat-for-Sale Scheme",
+        "房協住宅發售計劃",
+    ),
+    "sandwich": (
+        "https://www.hkhs.com/api/json?type=ha&id=6",
+        "HKHS Sandwich Class Housing",
+        "房協夾心階層住屋計劃",
+    ),
+    "ssf": (
+        "https://www.hkhs.com/api/json?type=ha&id=8",
+        "HKHS Subsidised Sale Flats",
+        "房協資助出售房屋",
+    ),
+}
+CENTALINE_CCI_URL = "https://hk.centanet.com/opendata/CCI%20Estate%20for%20Opendata.csv"
+CENTALINE_CCI_FALLBACK_URL = "http://hk.centanet.com/opendata/CCI%20Estate%20for%20Opendata.csv"
 
 # Hong Kong WGS84 sanity bounds
 HK_LAT_MIN = 22.14

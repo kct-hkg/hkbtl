@@ -50,9 +50,92 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://hkbtl.kcth.dev/#app",
+            "name": "Hong Kong Building Timeline · 香港樓宇時光機",
+            "alternateName": ["香港樓宇時光機", "Hong Kong Building Timeline", "HK Building Timeline", "HKBTL"],
+            "url": "https://hkbtl.kcth.dev/",
+            "description": "Interactive bilingual 2D & 3D map of Hong Kong building ages (1947–2025), occupation permit dates, 3D building heights, 18-district breakdowns, major private estates, public housing estates, and official RVD & Land Registry property market statistics.",
+            "applicationCategory": "ReferenceApplication",
+            "operatingSystem": "Web",
+            "inLanguage": ["zh-HK", "en"],
+            "isAccessibleForFree": true,
+            "image": "https://hkbtl.kcth.dev/og-image.png",
+            "spatialCoverage": {
+              "@type": "Place",
+              "name": "Hong Kong",
+              "geo": {
+                "@type": "GeoShape",
+                "box": "22.14 113.80 22.58 114.46"
+              }
+            }
+          },
+          {
+            "@type": "Dataset",
+            "@id": "https://hkbtl.kcth.dev/#dataset",
+            "name": "Hong Kong Building Age, 3D Footprints & Property Market Open Data Compilation",
+            "alternateName": "香港樓宇落成年份、三維建築輪廓及官方物業市場統計整合資料庫",
+            "description": "Territory-wide spatial compilation of 51,354 Buildings Department occupation permit records (1947–2025), 341,639 Lands Department 3D building footprints, Rating and Valuation Department historical building names and property market indices (1979–present), Land Registry transaction volumes, and Housing Authority & HKHS public housing catalogs.",
+            "url": "https://hkbtl.kcth.dev/directory.html",
+            "inLanguage": ["zh-HK", "en"],
+            "isAccessibleForFree": true,
+            "temporalCoverage": "1947/2025",
+            "spatialCoverage": {
+              "@type": "Place",
+              "name": "Hong Kong Special Administrative Region"
+            },
+            "creator": {
+              "@type": "Organization",
+              "name": "Hong Kong Building Timeline",
+              "url": "https://hkbtl.kcth.dev/"
+            },
+            "license": "https://data.gov.hk/en/terms-and-conditions",
+            "keywords": [
+              "Hong Kong building age",
+              "occupation permit",
+              "香港樓齡",
+              "入伙紙年份",
+              "香港私人屋苑",
+              "香港公屋居屋",
+              "3D building map Hong Kong",
+              "RVD property price index"
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:860px;margin:2rem auto;padding:0 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0f172a;">
+        <h1>香港樓宇時光機 · Hong Kong Building Timeline</h1>
+        <p>
+          Explore Hong Kong's skyline and property market through time (1947–2025). Powered by official HKSAR open data:
+          51,354 Buildings Department occupation permit records, 341,639 Lands Department 3D building footprints,
+          Rating &amp; Valuation Department (RVD) historical building names &amp; price/rent indices, Land Registry deal
+          volumes, and Hong Kong Housing Authority &amp; Housing Society public housing catalogs.
+        </p>
+        <p>
+          探索香港 1947 至 2025 年建築樓齡與物業市場歷史。整合屋宇署佔用許可證（入伙紙）紀錄、地政總署全港三維建築輪廓、
+          差餉物業估價署樓價及租金指數、土地註冊處買賣合約數字，以及房委會與房協公共房屋資料。
+        </p>
+        <h2>Browse Static Directory · 瀏覽樓宇及屋苑索引</h2>
+        <ul>
+          <li><a href="/directory.html">Full Directory — All 18 Districts, Major Private Estates &amp; Public Housing (全港 18 區、主要屋苑及公共房屋索引)</a></li>
+          <li><a href="/districts/central-and-western.html">Central and Western 中西區</a> · <a href="/districts/wan-chai.html">Wan Chai 灣仔區</a> · <a href="/districts/eastern.html">Eastern 東區</a> · <a href="/districts/southern.html">Southern 南區</a></li>
+          <li><a href="/districts/yau-tsim-mong.html">Yau Tsim Mong 油尖旺區</a> · <a href="/districts/kowloon-city.html">Kowloon City 九龍城區</a> · <a href="/districts/kwun-tong.html">Kwun Tong 觀塘區</a> · <a href="/districts/sham-shui-po.html">Sham Shui Po 深水埗區</a></li>
+          <li><a href="/districts/sha-tin.html">Sha Tin 沙田區</a> · <a href="/districts/sai-kung.html">Sai Kung 西貢區</a> · <a href="/districts/tuen-mun.html">Tuen Mun 屯門區</a> · <a href="/districts/yuen-long.html">Yuen Long 元朗區</a></li>
+          <li><a href="/llms.txt">Machine-readable overview (llms.txt)</a> · <a href="/sitemap.xml">Sitemap</a></li>
+        </ul>
+        <p>Enable JavaScript to launch the interactive 2D &amp; 3D WebGL map.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

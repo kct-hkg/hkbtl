@@ -22,6 +22,7 @@ from pipeline.download_footprints import download_footprints
 from pipeline.enrich_names import enrich_building_names
 from pipeline.export_geojson import export_web_assets
 from pipeline.fetch_market_data import fetch_and_export_market_data
+from pipeline.generate_seo_pages import generate_seo_pages
 from pipeline.generate_statistics import generate_statistics
 from pipeline.inspect_data import profile_bd_csv
 from pipeline.match_buildings import match_buildings
@@ -41,7 +42,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HK ChronoBuild geospatial data pipeline")
     parser.add_argument(
         "--stage",
-        choices=["download", "profile", "normalize", "footprints", "match", "enrich", "market", "export", "validate", "all"],
+        choices=[
+            "download",
+            "profile",
+            "normalize",
+            "footprints",
+            "match",
+            "enrich",
+            "market",
+            "export",
+            "seo",
+            "validate",
+            "all",
+        ],
         default="all",
         help="Pipeline stage to execute (default: all)",
     )
@@ -55,6 +68,7 @@ def main() -> None:
     parser.add_argument("--skip-footprints", action="store_true", help="Build 2D-only assets without LandsD WFS")
     parser.add_argument("--skip-rvd", action="store_true", help="Skip RVD Names of Buildings enrichment")
     parser.add_argument("--skip-market", action="store_true", help="Skip RVD / Land Registry / HA market statistics")
+    parser.add_argument("--skip-seo", action="store_true", help="Skip generating static SEO HTML pages, llms.txt & sitemap.xml")
     parser.add_argument("--force", action="store_true", help="Re-download even if cached files exist")
     args = parser.parse_args()
 
@@ -74,10 +88,10 @@ def main() -> None:
 
     if stage in ("normalize", "all") and csv_path is not None:
         records_df = normalize_bd_csv(csv_path)
-    elif stage in ("match", "enrich", "export"):
+    elif stage in ("match", "enrich", "export", "seo"):
         matched_p = PROCESSED_DIR / "matched-buildings.parquet"
         norm_p = PROCESSED_DIR / "building-records.parquet"
-        records_df = pd.read_parquet(matched_p if (stage in ("enrich", "export") and matched_p.is_file()) else norm_p)
+        records_df = pd.read_parquet(matched_p if (stage in ("enrich", "export", "seo") and matched_p.is_file()) else norm_p)
     else:
         records_df = None
 
@@ -124,6 +138,9 @@ def main() -> None:
             coverage_bbox=coverage_bbox,
         )
         export_web_assets(records_df, footprints_gdf=footprints_gdf, region=region)
+
+    if not args.skip_seo and stage in ("seo", "export", "all") and records_df is not None:
+        generate_seo_pages(records_df=records_df, force=args.force)
 
     if stage in ("validate", "all"):
         errors = validate_web_assets()

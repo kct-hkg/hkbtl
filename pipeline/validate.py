@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from pipeline.config import HK_LAT_MAX, HK_LAT_MIN, HK_LNG_MAX, HK_LNG_MIN, WEB_PUBLIC_DATA_DIR
@@ -116,6 +117,29 @@ def validate_web_assets(data_dir: Path = WEB_PUBLIC_DATA_DIR) -> list[str]:
         if not mkt.get("latest", {}).get("domestic", {}).get("Hong Kong", {}).get("A", {}).get("pricePsf"):
             errors.append("market-stats.json missing latest domestic Hong Kong Class A pricePsf.")
 
+    # Optional static SEO assets validation (when generated in web/public/)
+    public_dir = data_dir.parent
+    sitemap_path = public_dir / "sitemap.xml"
+    seo_note = ""
+    if sitemap_path.is_file():
+        try:
+            root = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+            url_count = len(root.findall("{http://www.sitemaps.org/schemas/sitemap/0.9}url"))
+            if url_count < 20:
+                errors.append(f"sitemap.xml has unexpectedly few URLs ({url_count}).")
+        except ET.ParseError as exc:
+            errors.append(f"sitemap.xml is invalid XML: {exc}")
+            url_count = 0
+        llms_path = public_dir / "llms.txt"
+        if not llms_path.is_file() or llms_path.stat().st_size < 200:
+            errors.append("llms.txt is missing or unexpectedly small.")
+        if not (public_dir / "directory.html").is_file():
+            errors.append("directory.html is missing.")
+        district_pages = list((public_dir / "districts").glob("*.html")) if (public_dir / "districts").is_dir() else []
+        if len(district_pages) != 18:
+            errors.append(f"Expected 18 static district pages in districts/, found {len(district_pages)}.")
+        seo_note = f", SEO sitemap={url_count:,} URLs"
+
     if errors:
         for err in errors:
             print(f"[validate] ERROR: {err}")
@@ -132,6 +156,6 @@ def validate_web_assets(data_dir: Path = WEB_PUBLIC_DATA_DIR) -> list[str]:
         )
         print(
             f"[validate] PASS — {len(p_feats):,} points ({dated_count:,} dated), "
-            f"coords verified [lng, lat], stats consistent{pm_note}{mkt_note}."
+            f"coords verified [lng, lat], stats consistent{pm_note}{mkt_note}{seo_note}."
         )
     return errors

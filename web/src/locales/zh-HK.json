@@ -190,5 +190,7 @@
   "noteMissingPermitDate": "屋宇署官方資料集中此紀錄缺少佔用許可證日期，故無法計算樓齡。",
   "notePointAmbiguous": "此屋宇署紀錄位於多期共用平台／地段內並與其他年份重疊，故僅以地圖點位顯示，未綁定至單一三維建築模型。",
   "notePointNoFootprint": "此屋宇署座標未能安全配對至地政總署三維建築輪廓（可能因重建更新、座標偏移或已拆卸），故僅以地圖點位顯示。",
-  "noteHeightMissing": "地政總署三維資料中此輪廓缺少有效高程紀錄，故以 2D 平面顯示。"
+  "noteHeightMissing": "地政總署三維資料中此輪廓缺少有效高程紀錄，故以 2D 平面顯示。",
+  "aboutDirectoryLabel": "屋苑及分區索引",
+  "aboutDirectoryLink": "瀏覽全港 18 區、主要私人屋苑及公共房屋索引 →"
 }

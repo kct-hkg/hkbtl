@@ -177,18 +177,63 @@ if [[ -f "${STAGE_DIR}/data/buildings-3d.pmtiles" ]]; then
     --cache-control "public, max-age=86400"
 fi
 
-# 5. Any root static icons / SVGs (excluding index.html, assets/, data/)
+# 5. Any root static icons / SVGs (excluding HTML, TXT, XML, assets/, data/, and SEO subdirs)
 if find "${STAGE_DIR}" -maxdepth 1 -type f -name '*.svg' | grep -q .; then
   aws_s3 sync "${STAGE_DIR}/" "s3://${BUCKET}/" \
     --exclude "*" --include "*.svg" --exclude "assets/*" --exclude "data/*" \
+    --exclude "districts/*" --exclude "estates/*" --exclude "public-housing/*" \
     --content-type "image/svg+xml" \
     --content-encoding "gzip" \
     --cache-control "public, max-age=86400"
 fi
 
 aws_s3 sync "${STAGE_DIR}/" "s3://${BUCKET}/" \
-  --exclude "index.html" --exclude "*.svg" --exclude "assets/*" --exclude "data/*" \
+  --exclude "*.html" --exclude "*.svg" --exclude "*.txt" --exclude "*.xml" \
+  --exclude "assets/*" --exclude "data/*" \
+  --exclude "districts/*" --exclude "estates/*" --exclude "public-housing/*" \
   --cache-control "public, max-age=86400"
+
+# 5b. SEO & AI-discovery assets (robots.txt, llms.txt, sitemap.xml uncompressed; static HTML gzipped)
+if [[ -f "${STAGE_DIR}/robots.txt" ]]; then
+  echo "[deploy-s3] Uploading /robots.txt (text/plain, raw, 1-day cache)..."
+  aws_s3 cp "${STAGE_DIR}/robots.txt" "s3://${BUCKET}/robots.txt" \
+    --content-type "text/plain; charset=utf-8" \
+    --cache-control "public, max-age=86400"
+fi
+
+if [[ -f "${STAGE_DIR}/llms.txt" ]]; then
+  echo "[deploy-s3] Uploading /llms.txt (text/plain, raw, 1-day cache)..."
+  aws_s3 cp "${STAGE_DIR}/llms.txt" "s3://${BUCKET}/llms.txt" \
+    --content-type "text/plain; charset=utf-8" \
+    --cache-control "public, max-age=86400"
+fi
+
+if [[ -f "${STAGE_DIR}/sitemap.xml" ]]; then
+  echo "[deploy-s3] Uploading /sitemap.xml (application/xml, raw, 1-day cache)..."
+  aws_s3 cp "${STAGE_DIR}/sitemap.xml" "s3://${BUCKET}/sitemap.xml" \
+    --content-type "application/xml; charset=utf-8" \
+    --cache-control "public, max-age=86400"
+fi
+
+if [[ -f "${STAGE_DIR}/directory.html" ]]; then
+  echo "[deploy-s3] Uploading /directory.html (text/html, gzip, 1-day cache)..."
+  aws_s3 cp "${STAGE_DIR}/directory.html" "s3://${BUCKET}/directory.html" \
+    --content-type "text/html; charset=utf-8" \
+    --content-encoding "gzip" \
+    --cache-control "public, max-age=86400"
+fi
+
+for seo_dir in districts estates public-housing; do
+  if [[ -d "${STAGE_DIR}/${seo_dir}" ]]; then
+    echo "[deploy-s3] Uploading /${seo_dir}/*.html (text/html, gzip, 1-day cache)..."
+    aws_s3 sync "${STAGE_DIR}/${seo_dir}/" "s3://${BUCKET}/${seo_dir}/" \
+      --exclude "*" --include "*.html" \
+      --content-type "text/html; charset=utf-8" \
+      --content-encoding "gzip" \
+      --cache-control "public, max-age=86400" \
+      --delete
+  fi
+done
 
 # 6. Upload index.html LAST with no-cache so clients always fetch fresh asset hashes
 echo "[deploy-s3] Uploading /index.html (gzip, no-cache)..."
@@ -209,6 +254,13 @@ if [[ -n "${DIST_ID}" ]]; then
         "/"
         "/index.html"
         "/og-image.png"
+        "/robots.txt"
+        "/llms.txt"
+        "/sitemap.xml"
+        "/directory.html"
+        "/districts/*"
+        "/estates/*"
+        "/public-housing/*"
         "/data/statistics.json"
         "/data/market-stats.json"
         "/data/metadata.json"

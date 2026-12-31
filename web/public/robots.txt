@@ -1,0 +1,26 @@
+# Hong Kong Building Timeline (https://hkbtl.kcth.dev)
+# Search engines and AI assistants are welcome to crawl and cite our public building & estate data.
+
+User-agent: *
+Allow: /
+Disallow: /data/details/
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://hkbtl.kcth.dev/sitemap.xml

@@ -1143,6 +1143,208 @@ class TestCsdiRateLimitingAndCacheKey:
         assert cooldowns == [65.0]
 
 
+class TestSeoPageGeneration:
+    def test_seo_helpers_slugify_bom_and_districts(self) -> None:
+        from pipeline.generate_seo_pages import (
+            clean_text,
+            normalize_district_en,
+            slugify,
+            split_blocks,
+        )
+
+        assert slugify("Central & Western") == "central-and-western"
+        assert slugify("Taikoo Shing (Phase 1)") == "taikoo-shing-phase-1"
+        assert clean_text("\ufeff4,200") == "4,200"
+        assert split_blocks("Block A<br>Block B<br/>Block C") == ["Block A", "Block B", "Block C"]
+        assert split_blocks("\ufeff德瑜樓\n德璋樓\n") == ["德瑜樓", "德璋樓"]
+        assert normalize_district_en("Central and Western District") == "Central & Western"
+        assert normalize_district_en("中西區") == "Central & Western"
+        assert normalize_district_en("Kwun Tong") == "Kwun Tong"
+        assert normalize_district_en("", fallback_address="將軍澳康城路1號") == "Sai Kung"
+
+    def test_generate_seo_pages_end_to_end(self, tmp_path: Path) -> None:
+        import re
+        import xml.etree.ElementTree as ET
+        from pipeline.generate_seo_pages import generate_seo_pages
+
+        records_df = pd.DataFrame(
+            [
+                {
+                    "id": "1001",
+                    "nameEn": "TAIKOO SHING PO ON MANSION",
+                    "nameZh": "太古城寶安閣",
+                    "addressEn": "1 TAIKOO SHING RD",
+                    "addressZh": "太古城道1號",
+                    "districtEn": "Eastern",
+                    "permitYear": 1979,
+                    "permitDate": "1979-06-15",
+                    "permitNumber": "HK123/79",
+                    "buildingType": "Tower",
+                    "usageEn": "Residential/Composite",
+                    "heightMeters": 82.4,
+                    "storeys": 28,
+                    "latitude": 22.2860,
+                    "longitude": 114.2175,
+                    "formerNamesJson": None,
+                },
+                *[
+                    {
+                        "id": f"200{i}",
+                        "nameEn": f"HARBOUR VIEW GARDENS TOWER {i}",
+                        "nameZh": f"海景花園第{i}座",
+                        "addressEn": f"{i} HARBOUR RD",
+                        "addressZh": f"海景道{i}號",
+                        "districtEn": "Kwun Tong",
+                        "permitYear": 1995 + i,
+                        "permitDate": f"{1995 + i}-03-01",
+                        "permitNumber": f"NK{i}/95",
+                        "buildingType": "Tower",
+                        "usageEn": "Residential/Composite",
+                        "heightMeters": 75.0 + i,
+                        "storeys": 26,
+                        "latitude": 22.3100 + i * 0.0001,
+                        "longitude": 114.2250,
+                        "formerNamesJson": None,
+                    }
+                    for i in range(1, 5)
+                ],
+            ]
+        )
+
+        stats = {
+            "minYear": 1947,
+            "maxYear": 2025,
+            "totalRecords": 5,
+            "datedRecords": 5,
+            "medianYearAtLatest": 1996,
+            "coverage3D": {"polygonCount": 341639},
+            "matchingSummary": {"matchRateInBboxPct": 96.6},
+            "byDistrict": [
+                {"districtEn": "Eastern", "districtZh": "東區", "total": 1, "dated": 1, "medianYear": 1979, "centerLat": 22.286, "centerLng": 114.217},
+                {"districtEn": "Kwun Tong", "districtZh": "觀塘區", "total": 4, "dated": 4, "medianYear": 1997, "centerLat": 22.310, "centerLng": 114.225},
+            ],
+        }
+        market_stats = {
+            "latestMonth": "2026-10",
+            "latest": {
+                "month": "2026-10",
+                "domestic": {
+                    "Hong Kong": {"A": {"pricePsf": 13459, "rentPsf": 49.7, "yieldPct": 3.6, "yoyPct": 9.9}},
+                    "Kowloon": {"A": {"pricePsf": 11948, "rentPsf": 45.0, "yieldPct": 3.6, "yoyPct": 8.4}},
+                    "New Territories": {"A": {"pricePsf": 10200, "rentPsf": 38.0, "yieldPct": 3.5, "yoyPct": 6.1}},
+                },
+            },
+            "tpsEstates": [
+                {
+                    "nameEn": "CHEUNG ON ESTATE",
+                    "nameZh": "長安邨",
+                    "totalDeals": 6768,
+                    "recentDeals12m": 31,
+                    "latestDate": "2026-12-16",
+                    "medianPsfRecent": 1552,
+                    "medianPriceRecent": 523800,
+                    "avgDiscountPct": 52.7,
+                }
+            ],
+        }
+        catalogs = {
+            "ha_prh": [
+                {
+                    "Estate Name": {"en": "Cheung On Estate", "zh-Hant": "長安邨"},
+                    "District Name": {"en": "Kwai Tsing", "zh-Hant": "葵青區"},
+                    "Estate Map Latitude": "22.3599",
+                    "Estate Map Longitude": "114.1043",
+                    "Type of Estate": {"en": "Tenants Purchase Scheme", "zh-Hant": "租者置其屋計劃"},
+                    "Year of Intake": "1988",
+                    "No. of Blocks": "10",
+                    "Name of Block(s)": {"en": "On Ching House<br>On Hoi House", "zh-Hant": "安清樓\n安海樓"},
+                    "No. of Rental Flats": "\ufeff1,200",
+                    "Flat Size (m2)": {"en": "15.1 - 50.2", "zh-Hant": "15.1 - 50.2"},
+                }
+            ],
+            "ha_hos": [
+                {
+                    "Estate Name": {"en": 'Tak Long & "Phase 1" <script>x</script>', "zh-Hant": "德朗苑"},
+                    "District Name": {"en": "Kowloon City", "zh-Hant": "九龍城區"},
+                    "Estate Map Latitude": "22.3330",
+                    "Estate Map Longitude": "114.2050",
+                    "Sold Under": {"en": "HOS", "zh-Hant": "居屋"},
+                    "Year of Completion": "2015",
+                    "No. of Blocks": "2",
+                    "Name of Block(s)": {"en": "Block A<br>Block B", "zh-Hant": "A座\nB座"},
+                    "No. of Flats": "800",
+                }
+            ],
+            "hkhs": {"rental": [], "ffs": [], "sandwich": [], "ssf": []},
+            "cci": [
+                {
+                    "c_estate": "太古城",
+                    "e_estate": "Taikoo Shing",
+                    "pc_addr": "太古城道1號",
+                    "pe_addr": "1 Taikoo Shing Rd",
+                    "min_opdate": "1976-12-01",
+                    "max_opdate": "1987-06-01",
+                    "blgcount": "61",
+                    "pc_dev": "太古地產",
+                    "pe_dev": "Swire Properties",
+                }
+            ],
+        }
+
+        summary = generate_seo_pages(
+            records_df=records_df,
+            stats=stats,
+            market_stats=market_stats,
+            catalogs=catalogs,
+            output_dir=tmp_path,
+        )
+
+        assert summary["districts"] == 18
+        assert summary["privateEstates"] == 2  # Taikoo Shing (CCI) + Harbour View Gardens (BD auto)
+        assert summary["publicHousing"] == 2
+        assert summary["sitemapUrls"] == 2 + 18 + 2 + 2
+
+        # Verify sitemap.xml parses cleanly
+        sm_root = ET.fromstring((tmp_path / "sitemap.xml").read_text(encoding="utf-8"))
+        locs = [el.text for el in sm_root.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+        assert "https://hkbtl.kcth.dev/estates/taikoo-shing.html" in locs
+        assert "https://hkbtl.kcth.dev/public-housing/cheung-on-estate.html" in locs
+        assert "https://hkbtl.kcth.dev/districts/central-and-western.html" in locs
+
+        # Verify JSON-LD parses cleanly and HTML escaping worked
+        taikoo_html = (tmp_path / "estates" / "taikoo-shing.html").read_text(encoding="utf-8")
+        assert "太古城" in taikoo_html and "Swire Properties" in taikoo_html and "HK123/79" in taikoo_html
+        ld_match = re.search(r'<script type="application/ld\+json">(.*?)</script>', taikoo_html, re.S)
+        assert ld_match is not None
+        ld_obj = json.loads(ld_match.group(1))
+        assert ld_obj["@context"] == "https://schema.org"
+
+        # Verify TPS data joined on PRH estate, BOM stripped, dict unwrapped, blocks split into 2 tags, favicon present
+        prh_html = (tmp_path / "public-housing" / "cheung-on-estate.html").read_text(encoding="utf-8")
+        assert "\ufeff" not in prh_html
+        assert "{'en':" not in prh_html
+        assert "15.1 - 50.2" in prh_html
+        assert "HK$1,552" in prh_html
+        assert "Residential Blocks · 座別列表 (2)" in prh_html
+        assert "On Ching House · 安清樓" in prh_html
+        assert "On Hoi House · 安海樓" in prh_html
+        assert "class='badge badge-tps'" not in prh_html
+        assert 'rel="icon" type="image/svg+xml"' in prh_html
+
+        # Verify HTML tags stripped and special characters (& / ") escaped in HTML
+        hos_html = (tmp_path / "public-housing" / "tak-long-and-phase-1-x.html").read_text(encoding="utf-8")
+        assert "<script>x</script>" not in hos_html
+        assert "Tak Long &amp; &quot;Phase 1&quot; x" in hos_html
+
+        # Verify llms.txt & directory.html
+        llms_text = (tmp_path / "llms.txt").read_text(encoding="utf-8")
+        assert "# Hong Kong Building Timeline" in llms_text
+        assert "https://hkbtl.kcth.dev/estates/taikoo-shing.html" in llms_text
+        dir_html = (tmp_path / "directory.html").read_text(encoding="utf-8")
+        assert "/estates/taikoo-shing.html" in dir_html
+        assert "/public-housing/cheung-on-estate.html" in dir_html
+
+
 
 
 
