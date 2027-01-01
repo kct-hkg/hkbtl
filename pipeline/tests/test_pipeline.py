@@ -1023,23 +1023,39 @@ class TestIrregularityFixesAndNotes:
         assert step["matchedRecordId"] == "hz_tow"
 
     def test_extrusion_bases_and_unmatched_classifier(self) -> None:
-        from pipeline.export_geojson import classify_unmatched_footprint, compute_extrusion_bases
+        from pipeline.export_geojson import (
+            classify_unmatched_footprint,
+            compute_extrusion_bases,
+            compute_extrusion_geometry,
+        )
 
+        # 1. Flat-ground urban podium + tower (Regent / InterContinental) -> stacked eb preserved, no rh override
         pod = Polygon([(114.1710, 22.2930), (114.1725, 22.2930), (114.1725, 22.2945), (114.1710, 22.2945)])
         tow = Polygon([(114.1715, 22.2935), (114.1720, 22.2935), (114.1720, 22.2940), (114.1715, 22.2940)])
+        # 2. Steep hillside villa terrace (21 Black's Link: 196-238.1m, storeys=NA, houses on uphill & downhill steps)
+        bl_pod = Polygon([(114.1890, 22.2580), (114.1900, 22.2580), (114.1900, 22.2590), (114.1890, 22.2590)])
+        bl_up = Polygon([(114.1891, 22.2581), (114.1894, 22.2581), (114.1894, 22.2584), (114.1891, 22.2584)])
+        bl_dn = Polygon([(114.1895, 22.2585), (114.1898, 22.2585), (114.1898, 22.2588), (114.1895, 22.2588)])
+        # 3. Impossible height-per-storey hillside podium (2 storeys = 36.2m, buried villa)
+        mb_pod = Polygon([(114.1650, 22.3400), (114.1660, 22.3400), (114.1660, 22.3410), (114.1650, 22.3410)])
+        mb_tow = Polygon([(114.1652, 22.3402), (114.1655, 22.3402), (114.1655, 22.3405), (114.1652, 22.3405)])
+
         gdf = gpd.GeoDataFrame(
             {
-                "footprintId": ["p", "t"],
-                "blockType": ["Podium", "Tower"],
-                "baseElevation": [4.0, 35.6],
-                "roofElevation": [35.6, 59.3],
-                "heightMeters": [31.6, 23.7],
+                "footprintId": ["p", "t", "bl_p", "bl_up", "bl_dn", "mb_p", "mb_t"],
+                "blockType": ["Podium", "Tower", "Podium", "Tower", "Tower", "Podium", "Tower"],
+                "baseElevation": [4.0, 35.6, 196.0, 238.1, 207.9, 55.2, 75.0],
+                "roofElevation": [35.6, 59.3, 238.1, 249.6, 230.4, 91.4, 88.0],
+                "heightMeters": [31.6, 23.7, 42.1, 11.5, 22.5, 36.2, 13.0],
+                "storeys": pd.array([None, 14, None, 3, 3, 2, 3], dtype="Int64"),
             },
-            geometry=[pod, tow],
+            geometry=[pod, tow, bl_pod, bl_up, bl_dn, mb_pod, mb_tow],
             crs=CRS_WGS84,
         )
-        eb = compute_extrusion_bases(gdf)
-        assert eb == {"t": 31.6}
+        eb, rh = compute_extrusion_geometry(gdf)
+        assert eb == {"t": 31.6}  # Flat-ground Regent tower stacked; hillside houses NOT stacked
+        assert rh == {"bl_p": 1.5, "mb_p": 2.0}  # Sloped podiums flattened; flat-ground podium untouched
+        assert compute_extrusion_bases(gdf) == {"t": 31.6}
 
         # Government & hospital classifications + exclusions
         assert classify_unmatched_footprint("Tower", "HONG KONG SPACE MUSEUM", "香港太空館", "unmatched") == "gov"

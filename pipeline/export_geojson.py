@@ -129,76 +129,179 @@ _HOSP_ZH_RE = re.compile(
 )
 
 
-def compute_extrusion_bases(footprints_gdf: gpd.GeoDataFrame) -> dict[str, float]:
-    """Compute relative above-ground extrusion base (eb) for footprints stacked on Podiums.
+def compute_extrusion_geometry(
+    footprints_gdf: gpd.GeoDataFrame,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Compute stacked 3D extrusion bases (eb) and sloped-podium render heights (rh).
 
-    Returns {footprintId: eb_meters} only for upper footprints where eb > 0.
+    On steep hillsides (e.g. Black's Link, The Peak, Mid-Levels, Tai Po villa slopes),
+    LandsD Podium polygons span from the downhill toe (`baseElevation`) to the uphill
+    terrace (`roofElevation`), so `roofElevation - baseElevation` reflects terrain drop
+    rather than an actual multi-storey solid block. On a flat map without 3D terrain,
+    extruding those podiums at full `heightMeters` and stacking houses on top creates
+    unrealistic cliff-like platforms and buries downhill houses.
+
+    Returns:
+      - eb_map: {footprintId: eb_meters} for upper blocks stacked on genuine flat podiums
+      - rh_map: {footprintId: render_height_meters} for sloped/stepped podiums flattened
+        in 3D extrusion (raw LandsD `h`/`be`/`re` remain untouched for accurate inspection)
     """
     needed = {"footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"}
     if not needed.issubset(footprints_gdf.columns) or len(footprints_gdf) == 0:
-        return {}
+        return {}, {}
 
     valid_mask = (
         footprints_gdf["baseElevation"].notna()
         & footprints_gdf["roofElevation"].notna()
         & (footprints_gdf["heightMeters"].fillna(0) > 0)
     )
-    fv = footprints_gdf[valid_mask][
-        ["footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"]
-    ].copy()
+    cols = ["footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"]
+    if "storeys" in footprints_gdf.columns:
+        cols.append("storeys")
+    fv = footprints_gdf[valid_mask][cols].copy()
     if len(fv) == 0:
-        return {}
+        return {}, {}
 
     podiums = fv[fv["blockType"] == "Podium"]
-    non_podiums = fv[fv["blockType"] != "Podium"]
-    if len(podiums) == 0 or len(non_podiums) == 0:
-        return {}
+    if len(podiums) == 0:
+        return {}, {}
 
     fv_proj = fv.to_crs(CRS_HK1980)
     podiums_p = fv_proj[fv_proj["blockType"] == "Podium"]
     non_podiums_p = fv_proj[fv_proj["blockType"] != "Podium"]
 
-    jp = gpd.sjoin(
-        non_podiums_p[["footprintId", "baseElevation", "geometry"]],
-        podiums_p[["footprintId", "baseElevation", "roofElevation", "geometry"]],
-        how="inner",
-        predicate="intersects",
-        lsuffix="u",
-        rsuffix="l",
-    )
-    if len(jp) == 0:
-        return {}
-
     geom_by_fid = dict(zip(fv_proj["footprintId"].astype(str).tolist(), fv_proj.geometry.tolist()))
+
+    # Collect intersecting upper blocks per podium (overlap >= 35% of upper block area)
+    valid_pairs: list[tuple[str, str, float, float, float, float, float]] = []
+    pod_upper: dict[str, dict[str, list[float]]] = {}
+
+    if len(non_podiums_p) > 0:
+        jp = gpd.sjoin(
+            non_podiums_p[["footprintId", "baseElevation", "roofElevation", "heightMeters", "geometry"]],
+            podiums_p[["footprintId", "baseElevation", "roofElevation", "geometry"]],
+            how="inner",
+            predicate="intersects",
+            lsuffix="u",
+            rsuffix="l",
+        )
+        for u_fid, l_fid, u_be, u_re, u_h, l_be, l_re in zip(
+            jp["footprintId_u"].astype(str).tolist(),
+            jp["footprintId_l"].astype(str).tolist(),
+            jp["baseElevation_u"].tolist(),
+            jp["roofElevation_u"].tolist(),
+            jp["heightMeters"].tolist(),
+            jp["baseElevation_l"].tolist(),
+            jp["roofElevation_l"].tolist(),
+        ):
+            ug = geom_by_fid.get(u_fid)
+            lg = geom_by_fid.get(l_fid)
+            if ug is None or lg is None or ug.area <= 0:
+                continue
+            if ug.intersection(lg).area / ug.area < 0.35:
+                continue
+            u_be_f, u_re_f, u_h_f = float(u_be), float(u_re), float(u_h)
+            l_be_f, l_re_f = float(l_be), float(l_re)
+            valid_pairs.append((u_fid, l_fid, u_be_f, u_re_f, u_h_f, l_be_f, l_re_f))
+            acc = pod_upper.setdefault(l_fid, {"t_be": [], "t_re": [], "t_h": []})
+            acc["t_be"].append(u_be_f)
+            acc["t_re"].append(u_re_f)
+            acc["t_h"].append(u_h_f)
+
+    # Identify sloped / stepped hillside podiums and assign realistic render heights (rh)
+    has_storeys = "storeys" in podiums_p.columns
+    sloped_podiums: set[str] = set()
+    rh_map: dict[str, float] = {}
+
+    for row in podiums_p.itertuples():
+        pfid = str(row.footprintId)
+        p_be = float(row.baseElevation)
+        p_re = float(row.roofElevation)
+        p_h = float(row.heightMeters)
+        st_raw = getattr(row, "storeys", None) if has_storeys else None
+        st: int | None = int(st_raw) if (st_raw is not None and pd.notna(st_raw) and int(st_raw) > 0) else None
+
+        acc = pod_upper.get(pfid)
+        if acc:
+            n_t = len(acc["t_h"])
+            max_th = max(acc["t_h"])
+            min_tbe = min(acc["t_be"])
+            max_tbe = max(acc["t_be"])
+            below_roof = p_re - min_tbe
+            spread = max_tbe - min_tbe
+            buried = any(re < p_re - 1.0 for re in acc["t_re"])
+        else:
+            n_t = 0
+            max_th = 0.0
+            below_roof = 0.0
+            spread = 0.0
+            buried = False
+
+        # Rule A: Elevated hillside podium with no recorded storeys (retaining wall / stepped terrace)
+        is_hillside_terrace = (
+            st is None
+            and p_be >= 35.0
+            and p_h >= 8.0
+            and (max_th < 35.0 or buried or spread >= 6.0 or below_roof >= 4.0)
+        )
+        # Rule B: Coastal/foothill multi-villa sloped resort deck (e.g. The Beverly Hills)
+        is_villa_slope_deck = (
+            st is None
+            and p_h >= 12.0
+            and n_t >= 2
+            and max_th < 25.0
+            and (buried or spread >= 8.0)
+        )
+        # Rule C: Physically impossible metres-per-storey on sloped/buried podium
+        is_impossible_storey_height = (
+            st is not None
+            and p_h > st * 7.5 + 8.0
+            and (p_be >= 30.0 or buried or spread >= 10.0)
+        )
+
+        if is_hillside_terrace or is_villa_slope_deck or is_impossible_storey_height:
+            sloped_podiums.add(pfid)
+            if st is None:
+                rh = round(min(p_h, 1.5), 1)
+            elif buried or (n_t > 0 and max_th < 35.0):
+                rh = round(min(p_h, 2.0), 1)
+            else:
+                rh = round(min(p_h, max(3.5, st * 4.0)), 1)
+            if rh < p_h:
+                rh_map[pfid] = rh
+
+    # Compute stacked extrusion bases ONLY for upper blocks on genuine flat-ground podiums
     eb_min_lower: dict[str, float] = {}
     upper_base_map: dict[str, float] = {}
 
-    for u_fid, l_fid, u_be, l_be, l_re in zip(
-        jp["footprintId_u"].astype(str).tolist(),
-        jp["footprintId_l"].astype(str).tolist(),
-        jp["baseElevation_u"].tolist(),
-        jp["baseElevation_l"].tolist(),
-        jp["roofElevation"].tolist(),
-    ):
-        if u_be <= l_be + 0.5 or u_be > l_re + 5.0:
+    for u_fid, l_fid, u_be_f, u_re_f, _u_h_f, l_be_f, l_re_f in valid_pairs:
+        if l_fid in sloped_podiums:
             continue
-        ug = geom_by_fid.get(u_fid)
-        lg = geom_by_fid.get(l_fid)
-        if ug is None or lg is None or ug.area <= 0:
+        if u_be_f <= l_be_f + 0.5 or u_be_f > l_re_f + 5.0:
             continue
-        if ug.intersection(lg).area / ug.area < 0.35:
+        # Never stack an upper block whose roof is lower than the podium roof
+        if u_re_f < l_re_f - 1.0:
             continue
-        upper_base_map[u_fid] = float(u_be)
+        upper_base_map[u_fid] = u_be_f
         prev = eb_min_lower.get(u_fid)
-        if prev is None or float(l_be) < prev:
-            eb_min_lower[u_fid] = float(l_be)
+        if prev is None or l_be_f < prev:
+            eb_min_lower[u_fid] = l_be_f
 
     eb_map: dict[str, float] = {}
     for u_fid, l_be_min in eb_min_lower.items():
         eb = round(upper_base_map[u_fid] - l_be_min, 1)
         if eb > 0:
             eb_map[u_fid] = eb
-    print(f"[export] stacked 3D extrusion bases computed: {len(eb_map):,} upper footprints")
+    print(
+        f"[export] stacked 3D extrusion bases computed: {len(eb_map):,} upper footprints | "
+        f"sloped hillside podiums flattened: {len(rh_map):,}"
+    )
+    return eb_map, rh_map
+
+
+def compute_extrusion_bases(footprints_gdf: gpd.GeoDataFrame) -> dict[str, float]:
+    """Backwards-compatible helper returning only stacked extrusion bases (eb)."""
+    eb_map, _ = compute_extrusion_geometry(footprints_gdf)
     return eb_map
 
 
@@ -485,7 +588,7 @@ def export_web_assets(
             if "ambiguousYears" in footprints_gdf.columns
             else [None] * len(footprints_gdf)
         )
-        eb_map = compute_extrusion_bases(footprints_gdf)
+        eb_map, rh_map = compute_extrusion_geometry(footprints_gdf)
         special_methods = {
             "swapped-type-containment",
             "podium-tower-reroute",
@@ -519,6 +622,7 @@ def export_web_assets(
                     "id": rec_id_val,
                     "y": yr_val,
                     "h": _opt_float(heights[idx], 1),
+                    "rh": rh_map.get(fids[idx]),
                     "eb": eb_map.get(fids[idx]),
                     "be": _opt_float(bases[idx], 1),
                     "re": _opt_float(roofs[idx], 1),
