@@ -1040,22 +1040,32 @@ class TestIrregularityFixesAndNotes:
         mb_pod = Polygon([(114.1650, 22.3400), (114.1660, 22.3400), (114.1660, 22.3410), (114.1650, 22.3410)])
         mb_tow = Polygon([(114.1652, 22.3402), (114.1655, 22.3402), (114.1655, 22.3405), (114.1652, 22.3405)])
 
+        # 4. Multi-tier podium with omitted intermediate deck (Harbour Plaza Metropolis on Fortune Metropolis)
+        fm_pod = Polygon([(114.1820, 22.3010), (114.1840, 22.3010), (114.1840, 22.3030), (114.1820, 22.3030)])
+        hpm_tow = Polygon([(114.1825, 22.3015), (114.1832, 22.3015), (114.1832, 22.3022), (114.1825, 22.3022)])
+        # 5. High-altitude skybridge spanning between towers (Manulife Financial Centre)
+        mfc_pod = Polygon([(114.2210, 22.3110), (114.2230, 22.3110), (114.2230, 22.3130), (114.2210, 22.3130)])
+        mfc_br = Polygon([(114.2215, 22.3115), (114.2222, 22.3115), (114.2222, 22.3122), (114.2215, 22.3122)])
+
         gdf = gpd.GeoDataFrame(
             {
-                "footprintId": ["p", "t", "bl_p", "bl_up", "bl_dn", "mb_p", "mb_t"],
-                "blockType": ["Podium", "Tower", "Podium", "Tower", "Tower", "Podium", "Tower"],
-                "baseElevation": [4.0, 35.6, 196.0, 238.1, 207.9, 55.2, 75.0],
-                "roofElevation": [35.6, 59.3, 238.1, 249.6, 230.4, 91.4, 88.0],
-                "heightMeters": [31.6, 23.7, 42.1, 11.5, 22.5, 36.2, 13.0],
-                "storeys": pd.array([None, 14, None, 3, 3, 2, 3], dtype="Int64"),
+                "footprintId": ["p", "t", "bl_p", "bl_up", "bl_dn", "mb_p", "mb_t", "fm_p", "hpm_t", "mfc_p", "mfc_b"],
+                "blockType": ["Podium", "Tower", "Podium", "Tower", "Tower", "Podium", "Tower", "Podium", "Tower", "Podium", "Tower"],
+                "baseElevation": [4.0, 35.6, 196.0, 238.1, 207.9, 55.2, 75.0, 3.8, 37.1, 3.9, 77.7],
+                "roofElevation": [35.6, 59.3, 238.1, 249.6, 230.4, 91.4, 88.0, 21.7, 65.0, 19.3, 100.0],
+                "heightMeters": [31.6, 23.7, 42.1, 11.5, 22.5, 36.2, 13.0, 17.9, 27.9, 15.4, 22.3],
+                "storeys": pd.array([None, 14, None, 3, 3, 2, 3, None, 9, 4, 20], dtype="Int64"),
             },
-            geometry=[pod, tow, bl_pod, bl_up, bl_dn, mb_pod, mb_tow],
+            geometry=[pod, tow, bl_pod, bl_up, bl_dn, mb_pod, mb_tow, fm_pod, hpm_tow, mfc_pod, mfc_br],
             crs=CRS_WGS84,
         )
-        eb, sloped = compute_extrusion_geometry(gdf)
-        assert eb == {"t": 31.6}  # Flat-ground Regent tower stacked; hillside houses NOT stacked
+        eb, et, sloped = compute_extrusion_geometry(gdf)
+        # Flat-ground Regent stacked; Harbour Plaza Metropolis anchored flush at 17.9m; Manulife skybridge floats at 73.8m
+        assert eb == {"t": 31.6, "hpm_t": 17.9, "mfc_b": 73.8}
+        # Only multi-tier podium tower emits et = official roof above street (65.0 - 3.8 = 61.2m)
+        assert et == {"hpm_t": 61.2}
         assert sloped == {"bl_p", "mb_p"}  # Sloped podiums flagged for 0 m flat render; flat-ground podium untouched
-        assert compute_extrusion_bases(gdf) == {"t": 31.6}
+        assert compute_extrusion_bases(gdf) == {"t": 31.6, "hpm_t": 17.9, "mfc_b": 73.8}
 
         # Government & hospital classifications + exclusions
         assert classify_unmatched_footprint("Tower", "HONG KONG SPACE MUSEUM", "香港太空館", "unmatched") == "gov"

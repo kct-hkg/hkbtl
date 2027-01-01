@@ -183,7 +183,14 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         paint: {
           'fill-extrusion-color': building3dColorExpr,
           'fill-extrusion-height': s.view3D
-            ? ['case', ['==', ['get', 'sp'], 1], 0, ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]]
+            ? [
+                'case',
+                ['==', ['get', 'sp'], 1],
+                0,
+                ['has', 'et'],
+                ['to-number', ['get', 'et'], 0],
+                ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]],
+              ]
             : 0,
           'fill-extrusion-base': s.view3D ? ['to-number', ['get', 'eb'], 0] : 0,
           'fill-extrusion-opacity': s.view3D ? (isSatellite ? 0.84 : 0.92) : 0.78,
@@ -493,7 +500,14 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         LYR_EXTRUSION,
         'fill-extrusion-height',
         view3D
-          ? ['case', ['==', ['get', 'sp'], 1], 0, ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]]
+          ? [
+              'case',
+              ['==', ['get', 'sp'], 1],
+              0,
+              ['has', 'et'],
+              ['to-number', ['get', 'et'], 0],
+              ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]],
+            ]
           : 0
       );
       map.setPaintProperty(

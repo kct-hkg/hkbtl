@@ -168,14 +168,17 @@ All spatial operations run in **EPSG:2326** (metres) for accurate distances and 
 2. **Priority 2 — Point-in-Polygon Containment:** Joins BD points to LandsD polygons using `predicate="within"`. When a point lands inside overlapping Tower + Podium polygons, prefers `COMPATIBLE_BLOCK_TYPES` (`Tower ↔ Tower`, `Podium ↔ Podium`) for `high` confidence, or picks the clearly smaller footprint (`>15%` area gap) for `medium` confidence; otherwise marks `ambiguous`.
 3. **Priority 3 — Verified Proximity Fallback:** Remaining BD points within `<= 2.0 m` (`medium`) or `<= 5.0 m` (`low`) of a type-compatible footprint (marking `ambiguous` if two candidates tie within `0.5 m`).
 4. **Multi-Record Conflict Guard:** If multiple BD records hit the same polygon and disagree on `permitYear`, the polygon is marked **`ambiguous`** (`408` footprints, e.g., multi-phase complexes like Nina Tower or Three Pacific Place) rather than guessing a year.
-5. **Conservative Tower/Podium Post-Passes (A → B → C):**
-   - **Pass A (`podium-tower-reroute`, `409` towers):** Reroutes BD `Tower` records that fell onto a LandsD `Podium` to matching unmatched `Tower` footprints on the same podium (using name/designator matching first, then proximity; supports donut-cutout podiums with `0` area overlap; excludes podium-only mall/carpark records). If the podium has no other BD record left, it stays linked via **`tower-linked-podium`** (`199` podiums).
+5. **Conservative Tower/Podium Post-Passes (A → D):**
+   - **Pass A (`podium-tower-reroute`, `421` towers):** Reroutes BD `Tower` records that fell onto a LandsD `Podium` to matching unmatched `Tower` footprints on the same podium (using name/designator matching first, then proximity; supports donut-cutout podiums with `0` area overlap; excludes podium-only mall/carpark records).
    - **Pass B (`swapped-type-containment`, `20` towers):** Reassigns BD `Podium` records physically inside a still-unmatched `Tower` when their names strongly match (e.g., IFC 2 Tower `239374` ← BD `5241877`, while IFC 2 Podium `251270` cleanly receives BD `5241876` IFC Mall). Resets `storeys` to the target tower's own value so podium storey counts never leak onto towers.
-   - **Pass C (`podium-inherited`, `223` towers):** Conservatively lets unmatched `Tower` footprints (`>= 15 m`, named, non-utility) sitting `>= 50%` over a matched single-year `Podium` inherit the podium's permit year **only when**: (a) all sibling matched towers on that podium agree on the exact same permit year (zero ambiguous siblings), and (b) English tokens or `>= 3`-char / exact Chinese estate names agree. This links missing wings (e.g., Grand Waterfront Towers 1 & 2, The Latitude Towers 1A & 2A) while blocking multi-phase mega-podiums (e.g., Park Seasons Tower 2A stays unmatched).
+   - **Pass C (`name-verified-proximity`, `144` records / `140` footprints):** Matches shifted BD coordinates (`5–25 m` outside footprint, e.g., K11 ARTUS, Regent Hong Kong) only when normalized bilingual building names agree.
+   - **Pass D (`podium-inherited` `548` towers + `tower-linked-podium` `2,355` podiums):** Conservatively links unmatched wing towers (`>= 15 m`, named, non-utility, `>= 50%` overlap on a matched single-year podium) and unnamed shared podiums **only** when all sibling matched towers agree unanimously on one permit year (zero ambiguous siblings).
+
+> For the full catalog of raw-data discrepancies, missing-data mitigations, and 3D vertical geometry adjustments (`eb`, `et`, `sp`, skybridges, and `nr`/`ay` UI notes), see [`docs/DATA_ADJUSTMENTS.md`](./DATA_ADJUSTMENTS.md).
 
 **Verified Territory-Wide Match Results ([`matching-report.json`](file:///home/antigravity/hk-chronobuild/data/reports/matching-report.json)):**
-- **BD records matched to 3D footprints:** `49,430 / 51,354` (**`96.3%`**), of which `46,145` (**`89.9%`**) are `high` confidence.
-- **3D footprints matched with permit age:** `47,555 / 341,639` (`408` ambiguous; `293,676` unmatched private-exempt/public/government structures).
+- **BD records matched to 3D footprints:** `49,594 / 51,354` (**`96.6%`**).
+- **3D footprints matched with permit age:** `50,195 / 341,639` (`401` ambiguous; `291,043` unmatched private-exempt/public/government structures).
 
 ### 5.3 Name & Rename History Enrichment ([`enrich_names.py`](file:///home/antigravity/hk-chronobuild/pipeline/enrich_names.py))
 - Downloads current RVD *Names of Buildings* XML (`20,104` entries) plus annual snapshots from `2020–2026` via DATA.GOV.HK's Historical Archive API.
@@ -196,9 +199,9 @@ All spatial operations run in **EPSG:2326** (metres) for accurate distances and 
 | `data/statistics.json` | Cold load | `12.2 KB` | `3.2 KB` | `1 day` | Annual/cumulative counts (`1947–2025`), decades, 18 districts, oldest 10, 3D stats |
 | `data/market-stats.json` | Cold load | `21.3 KB` | `4.6 KB` | `1 day` | RVD indices (`1979–2026`), regional psf/rent/yield, LR volumes, 39 TPS estates |
 | `data/metadata.json` | Cold load | `2.4 KB` | `1.0 KB` | `1 day` | Source URLs, snapshot timestamps, SHA-256, record counts |
-| `data/buildings-3d.pmtiles` | Viewport Range (`Z12–Z15`) | `39.30 MB` | *raw binary* | `1 day` | `341,639` 3D polygons (`fid`, `id`, `y`, `h`, `be`, `re`, `st`, `ne`, `nt`, `bt`, `u`, `d`, `mc`, sparse `mm`) |
-| `data/details/00.json`–`ff.json` | On building click | `36.11 MB` total | `~25 KB` / shard | `7 days` | Full bilingual metadata, elevations, former names, match details |
-| `data/search-index.json` | On search focus | `12.26 MB` | `1.95 MB` | `1 day` | Compact bilingual search index (`i`, `ne`, `nt`, `ae`, `ac`, `de`, `dc`, `p`, `y`, `la`, `ln`, `fn`) |
+| `data/buildings-3d.pmtiles` | Viewport Range (`Z12–Z15`) | `~39.7 MB` | *raw binary* | `1 day` | `341,639` 3D polygons (`fid`, `id`, `y`, `h`, `eb`, `et`, `sp`, `be`, `re`, `st`, `ne`, `nt`, `bt`, `u`, `d`, `mc`, sparse `mm`/`nr`/`ay`) |
+| `data/details/00.json`–`ff.json` | On building click | `36.12 MB` total | `~25 KB` / shard | `7 days` | Full bilingual metadata, elevations, former names, match details |
+| `data/search-index.json` | On search focus | `12.27 MB` | `1.95 MB` | `1 day` | Compact bilingual search index (`i`, `ne`, `nt`, `ae`, `ac`, `de`, `dc`, `p`, `y`, `la`, `ln`, `fn`) |
 
 > **Total cold-load transfer:** **`~1.05 MB` gzip** (plus only the few PMTiles byte ranges intersecting the initial Victoria Harbour viewport).
 
@@ -211,7 +214,7 @@ Built with **React 18**, **TypeScript**, **Vite 6**, **Zustand 5** ([`appStore.t
 ### 6.1 Map Rendering Layers & Visual Encoding
 The map renders five coordinated WebGL layers (in order):
 1. `buildings-3d-flat` (`fill`, `minzoom: 12`): LandsD footprints lacking verified height data, rendered flat without inventing height.
-2. `buildings-3d-extrusion` (`fill-extrusion`, `minzoom: 12`): Extruded 3D buildings using `['to-number', ['get', 'h'], 0]` (flattened smoothly to `0` in 2D mode).
+2. `buildings-3d-extrusion` (`fill-extrusion`, `minzoom: 12`): Extruded 3D buildings using official LandsD elevations — `fill-extrusion-base = eb`, and `fill-extrusion-height = 0` for sloped hillside podiums (`sp == 1`), `et` (`tower.TopHeight − podium.BaseHeight`) for multi-tier podium towers anchored flush over omitted intermediate decks, and `eb + h` for all other buildings (flattened smoothly to `0` in 2D mode; see [`docs/DATA_ADJUSTMENTS.md`](./DATA_ADJUSTMENTS.md)).
 3. `buildings-points` (`circle`): Territory-wide BD points visible at all zoom levels (`Z9.5–Z19.5`); matched points dim to `0.1` opacity above `Z13.2` so 3D extrusions take visual focus while unmatched BD points remain visible.
 4. `buildings-highlight-pts` (`circle`): Highlights newly permitted buildings for the active playback year in Timeline mode.
 5. `buildings-selected-pts` (`circle`): Pinpoint ring at the selected BD record's coordinates.
