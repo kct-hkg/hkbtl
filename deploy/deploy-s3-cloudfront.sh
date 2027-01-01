@@ -9,13 +9,16 @@
 #   - Invalidates CloudFront edge cache for updated entrypoints and manifests
 #
 # Usage:
-#   export S3_BUCKET="hkbtl-static"
-#   export CLOUDFRONT_DISTRIBUTION_ID="E1234567890ABC"
-#   ./deploy/deploy-s3-cloudfront.sh
+#   ./deploy/deploy-s3-cloudfront.sh --env staging
+#   ./deploy/deploy-s3-cloudfront.sh --env prod
+#   # Or specify custom targets:
+#   S3_BUCKET="my-bucket" CLOUDFRONT_DISTRIBUTION_ID="E123..." ./deploy/deploy-s3-cloudfront.sh
 #
 # Options:
-#   --bucket <name>            Target S3 bucket (overrides $S3_BUCKET)
-#   --distribution-id <id>     CloudFront distribution ID (overrides $CLOUDFRONT_DISTRIBUTION_ID)
+#   --env <staging|prod>       Preset target (staging: hkbtl-staging-kcth-dev / EY69L59657MZY;
+#                              prod: hkbtl-kcth-dev / E3BFG7O273ATM0)
+#   --bucket <name>            Target S3 bucket (overrides $S3_BUCKET / --env)
+#   --distribution-id <id>     CloudFront distribution ID (overrides $CLOUDFRONT_DISTRIBUTION_ID / --env)
 #   --profile <aws-profile>    AWS CLI named profile (optional)
 #   --skip-build               Skip `npm run build` and use existing web/dist/
 #   --invalidate-all           Invalidate `/*` on CloudFront instead of core entrypoints only
@@ -27,6 +30,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_DIR="${ROOT_DIR}/web"
 DIST_DIR="${WEB_DIR}/dist"
 
+export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-ap-east-1}"
+
+DEPLOY_ENV=""
 BUCKET="${S3_BUCKET:-}"
 DIST_ID="${CLOUDFRONT_DISTRIBUTION_ID:-}"
 AWS_PROFILE_ARG=()
@@ -36,6 +42,25 @@ DRY_RUN=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --env)
+      DEPLOY_ENV="${2:-}"
+      case "${DEPLOY_ENV}" in
+        staging)
+          BUCKET="hkbtl-staging-kcth-dev"
+          DIST_ID="EY69L59657MZY"
+          ;;
+        prod|production)
+          DEPLOY_ENV="prod"
+          BUCKET="hkbtl-kcth-dev"
+          DIST_ID="E3BFG7O273ATM0"
+          ;;
+        *)
+          echo "ERROR: Invalid --env '${DEPLOY_ENV}'. Expected 'staging' or 'prod'." >&2
+          exit 1
+          ;;
+      esac
+      shift 2
+      ;;
     --bucket)
       BUCKET="${2:-}"
       shift 2
@@ -61,7 +86,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -72,9 +97,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${BUCKET}" ]]; then
-  echo "ERROR: S3 bucket not specified. Pass --bucket <name> or set S3_BUCKET." >&2
+  echo "ERROR: Target not specified. Pass --env staging|prod, --bucket <name>, or set S3_BUCKET." >&2
   exit 1
 fi
+
+IS_STAGING=0
+if [[ "${DEPLOY_ENV}" == "staging" || "${BUCKET}" == *staging* ]]; then
+  IS_STAGING=1
+fi
+
+echo "[deploy-s3] Target: env=${DEPLOY_ENV:-custom} | bucket=s3://${BUCKET} | distribution=${DIST_ID:-none} | region=${AWS_DEFAULT_REGION}"
 
 if ! command -v aws >/dev/null 2>&1; then
   echo "ERROR: AWS CLI ('aws') is not installed or not on PATH." >&2
@@ -107,6 +139,12 @@ cp -a "${DIST_DIR}/." "${STAGE_DIR}/"
 
 # Remove any stale monolithic file if present
 rm -f "${STAGE_DIR}/data/building-details.json"
+
+# Defense-in-depth: block all search & AI crawlers on staging deploys
+if [[ "${IS_STAGING}" -eq 1 ]]; then
+  echo "[deploy-s3] Staging mode — writing Disallow-all /robots.txt safeguard."
+  printf 'User-agent: *\nDisallow: /\n' > "${STAGE_DIR}/robots.txt"
+fi
 
 # Pre-compress text/code/data assets IN PLACE so S3 object keys keep normal extensions
 # while serving Content-Encoding: gzip (PMTiles is intentionally excluded for Range requests).
