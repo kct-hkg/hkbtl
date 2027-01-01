@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T01:48:29.339656+00:00",
+  "generatedAt": "2027-01-01T11:31:35.150782+00:00",
   "project": "HK ChronoBuild (香港樓齡時光機)",
   "sources": {
     "buildingsDepartment": {
@@ -62,7 +62,7 @@
     },
     "footprints3d": {
       "name": "buildings-3d.pmtiles",
-      "bytes": 41650276
+      "bytes": 41649559
     }
   }
 }

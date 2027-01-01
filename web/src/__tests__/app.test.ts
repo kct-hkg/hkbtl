@@ -402,5 +402,28 @@ describe('detail panel notes & irregularity messaging', () => {
     expect(
       collectMatchedIrregularityNotes({ ...clean, heightMeters: null }, null, false)
     ).toEqual(['noteHeightMissing']);
+    expect(
+      collectMatchedIrregularityNotes(
+        clean,
+        {
+          fid: '227390',
+          nameEn: null,
+          nameZh: null,
+          blockType: 'Podium',
+          heightMeters: 42.1,
+          baseElevation: 196.0,
+          roofElevation: 238.1,
+          storeys: null,
+          matchConfidence: 'high',
+          matchMethod: 'tower-linked-podium',
+          noteReason: null,
+          ambiguousYears: null,
+          slopedPodium: true,
+          lat: 22.258,
+          lng: 114.189,
+        },
+        false
+      )
+    ).toEqual(['noteSlopedPodium']);
   });
 });

@@ -183,7 +183,7 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         paint: {
           'fill-extrusion-color': building3dColorExpr,
           'fill-extrusion-height': s.view3D
-            ? ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['coalesce', ['get', 'rh'], ['get', 'h']], 0]]
+            ? ['case', ['==', ['get', 'sp'], 1], 0, ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]]
             : 0,
           'fill-extrusion-base': s.view3D ? ['to-number', ['get', 'eb'], 0] : 0,
           'fill-extrusion-opacity': s.view3D ? (isSatellite ? 0.84 : 0.92) : 0.78,
@@ -358,6 +358,7 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
             matchMethod: (p.mm as string | null) || null,
             noteReason: ((p.nr as FootprintNoteReason | undefined) || null),
             ambiguousYears: typeof p.ay === 'string' && p.ay ? p.ay : null,
+            slopedPodium: p.sp === 1,
             lat: e.lngLat.lat,
             lng: e.lngLat.lng,
           };
@@ -492,7 +493,7 @@ export function MapView({ pointsGeoJson, detailsMap, onMapReady }: MapViewProps)
         LYR_EXTRUSION,
         'fill-extrusion-height',
         view3D
-          ? ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['coalesce', ['get', 'rh'], ['get', 'h']], 0]]
+          ? ['case', ['==', ['get', 'sp'], 1], 0, ['+', ['to-number', ['get', 'eb'], 0], ['to-number', ['get', 'h'], 0]]]
           : 0
       );
       map.setPaintProperty(

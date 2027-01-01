@@ -131,24 +131,27 @@ _HOSP_ZH_RE = re.compile(
 
 def compute_extrusion_geometry(
     footprints_gdf: gpd.GeoDataFrame,
-) -> tuple[dict[str, float], dict[str, float]]:
-    """Compute stacked 3D extrusion bases (eb) and sloped-podium render heights (rh).
+) -> tuple[dict[str, float], set[str]]:
+    """Compute stacked 3D extrusion bases (eb) and detect sloped hillside podiums (sp).
 
     On steep hillsides (e.g. Black's Link, The Peak, Mid-Levels, Tai Po villa slopes),
     LandsD Podium polygons span from the downhill toe (`baseElevation`) to the uphill
     terrace (`roofElevation`), so `roofElevation - baseElevation` reflects terrain drop
-    rather than an actual multi-storey solid block. On a flat map without 3D terrain,
+    rather than true vertical building thickness. On a flat map without 3D terrain,
     extruding those podiums at full `heightMeters` and stacking houses on top creates
     unrealistic cliff-like platforms and buries downhill houses.
 
+    Rather than inventing assumed heights, sloped hillside podiums are flagged (`sp: 1`)
+    so the renderer draws them flat (0 m) while preserving raw LandsD `h`/`be`/`re`
+    in the detail panel.
+
     Returns:
       - eb_map: {footprintId: eb_meters} for upper blocks stacked on genuine flat podiums
-      - rh_map: {footprintId: render_height_meters} for sloped/stepped podiums flattened
-        in 3D extrusion (raw LandsD `h`/`be`/`re` remain untouched for accurate inspection)
+      - sloped_podiums: set of footprintIds for sloped/stepped hillside podiums
     """
     needed = {"footprintId", "blockType", "baseElevation", "roofElevation", "heightMeters", "geometry"}
     if not needed.issubset(footprints_gdf.columns) or len(footprints_gdf) == 0:
-        return {}, {}
+        return {}, set()
 
     valid_mask = (
         footprints_gdf["baseElevation"].notna()
@@ -160,11 +163,11 @@ def compute_extrusion_geometry(
         cols.append("storeys")
     fv = footprints_gdf[valid_mask][cols].copy()
     if len(fv) == 0:
-        return {}, {}
+        return {}, set()
 
     podiums = fv[fv["blockType"] == "Podium"]
     if len(podiums) == 0:
-        return {}, {}
+        return {}, set()
 
     fv_proj = fv.to_crs(CRS_HK1980)
     podiums_p = fv_proj[fv_proj["blockType"] == "Podium"]
@@ -208,10 +211,9 @@ def compute_extrusion_geometry(
             acc["t_re"].append(u_re_f)
             acc["t_h"].append(u_h_f)
 
-    # Identify sloped / stepped hillside podiums and assign realistic render heights (rh)
+    # Identify sloped / stepped hillside podiums to render flat (0 m, zero assumed height)
     has_storeys = "storeys" in podiums_p.columns
     sloped_podiums: set[str] = set()
-    rh_map: dict[str, float] = {}
 
     for row in podiums_p.itertuples():
         pfid = str(row.footprintId)
@@ -261,14 +263,6 @@ def compute_extrusion_geometry(
 
         if is_hillside_terrace or is_villa_slope_deck or is_impossible_storey_height:
             sloped_podiums.add(pfid)
-            if st is None:
-                rh = round(min(p_h, 1.5), 1)
-            elif buried or (n_t > 0 and max_th < 35.0):
-                rh = round(min(p_h, 2.0), 1)
-            else:
-                rh = round(min(p_h, max(3.5, st * 4.0)), 1)
-            if rh < p_h:
-                rh_map[pfid] = rh
 
     # Compute stacked extrusion bases ONLY for upper blocks on genuine flat-ground podiums
     eb_min_lower: dict[str, float] = {}
@@ -294,9 +288,9 @@ def compute_extrusion_geometry(
             eb_map[u_fid] = eb
     print(
         f"[export] stacked 3D extrusion bases computed: {len(eb_map):,} upper footprints | "
-        f"sloped hillside podiums flattened: {len(rh_map):,}"
+        f"sloped hillside podiums rendered flat (0 m): {len(sloped_podiums):,}"
     )
-    return eb_map, rh_map
+    return eb_map, sloped_podiums
 
 
 def compute_extrusion_bases(footprints_gdf: gpd.GeoDataFrame) -> dict[str, float]:
@@ -588,7 +582,7 @@ def export_web_assets(
             if "ambiguousYears" in footprints_gdf.columns
             else [None] * len(footprints_gdf)
         )
-        eb_map, rh_map = compute_extrusion_geometry(footprints_gdf)
+        eb_map, sloped_podiums = compute_extrusion_geometry(footprints_gdf)
         special_methods = {
             "swapped-type-containment",
             "podium-tower-reroute",
@@ -622,7 +616,7 @@ def export_web_assets(
                     "id": rec_id_val,
                     "y": yr_val,
                     "h": _opt_float(heights[idx], 1),
-                    "rh": rh_map.get(fids[idx]),
+                    "sp": 1 if fids[idx] in sloped_podiums else None,
                     "eb": eb_map.get(fids[idx]),
                     "be": _opt_float(bases[idx], 1),
                     "re": _opt_float(roofs[idx], 1),

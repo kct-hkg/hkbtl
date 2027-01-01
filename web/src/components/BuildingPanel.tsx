@@ -70,6 +70,9 @@ export function collectMatchedIrregularityNotes(
   if (hasFootprint && displayHeight === null) {
     notes.push('noteHeightMissing');
   }
+  if (fp?.slopedPodium) {
+    notes.push('noteSlopedPodium');
+  }
   return notes;
 }
 
@@ -448,6 +451,11 @@ export function BuildingPanel({
             <span>{t(language, noteCfg.titleKey)}</span>
           </div>
           <p className="panel-note-body">{t(language, noteCfg.bodyKey)}</p>
+          {fp.slopedPodium && (
+            <p className="panel-note-body" style={{ marginTop: 6 }}>
+              {t(language, 'noteSlopedPodium')}
+            </p>
+          )}
           {noteCfg.years && (
             <div className="panel-note-years mono">
               <span>{t(language, 'noteAmbiguousYearsPrefix')}</span>

@@ -1052,9 +1052,9 @@ class TestIrregularityFixesAndNotes:
             geometry=[pod, tow, bl_pod, bl_up, bl_dn, mb_pod, mb_tow],
             crs=CRS_WGS84,
         )
-        eb, rh = compute_extrusion_geometry(gdf)
+        eb, sloped = compute_extrusion_geometry(gdf)
         assert eb == {"t": 31.6}  # Flat-ground Regent tower stacked; hillside houses NOT stacked
-        assert rh == {"bl_p": 1.5, "mb_p": 2.0}  # Sloped podiums flattened; flat-ground podium untouched
+        assert sloped == {"bl_p", "mb_p"}  # Sloped podiums flagged for 0 m flat render; flat-ground podium untouched
         assert compute_extrusion_bases(gdf) == {"t": 31.6}
 
         # Government & hospital classifications + exclusions

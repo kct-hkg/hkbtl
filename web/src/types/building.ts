@@ -201,6 +201,7 @@ export interface SelectedFootprintFallback {
   matchMethod?: string | null;
   noteReason?: FootprintNoteReason | null;
   ambiguousYears?: string | null;
+  slopedPodium?: boolean;
   lat: number;
   lng: number;
 }

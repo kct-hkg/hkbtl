@@ -191,6 +191,7 @@
   "notePointAmbiguous": "This BD permit overlaps other years on a shared multi-phase footprint, so it is shown as a map point rather than bound to a single 3D block.",
   "notePointNoFootprint": "No verified Lands Department 3D footprint matched this BD coordinate (e.g. recent redevelopment, coordinate offset, or demolished block), so it is shown as a point only.",
   "noteHeightMissing": "Lands Department's 3D dataset lacks valid roof/base elevation for this footprint, so it is rendered flat in 2D.",
+  "noteSlopedPodium": "This Lands Department podium footprint spans a sloped hillside (lowest downhill base to highest uphill terrace), so its elevation range includes terrain drop rather than vertical building thickness. It is rendered flat (0 m) without an assumed height.",
   "aboutDirectoryLabel": "Browse Directory",
   "aboutDirectoryLink": "18 Districts, Private Estates & Public Housing Index →"
 }
