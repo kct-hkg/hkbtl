@@ -1345,7 +1345,8 @@ class TestSeoPageGeneration:
         assert "On Ching House · 安清樓" in prh_html
         assert "On Hoi House · 安海樓" in prh_html
         assert "class='badge badge-tps'" not in prh_html
-        assert 'rel="icon" type="image/svg+xml"' in prh_html
+        assert 'href="/favicon.ico"' in prh_html
+        assert 'href="/apple-touch-icon.png"' in prh_html
 
         # Verify HTML tags stripped and special characters (& / ") escaped in HTML
         hos_html = (tmp_path / "public-housing" / "tak-long-and-phase-1-x.html").read_text(encoding="utf-8")
