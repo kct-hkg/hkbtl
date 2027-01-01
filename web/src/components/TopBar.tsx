@@ -77,6 +77,14 @@ export function TopBar({ searchIndex, searchLoading, onEnsureSearchIndex, distri
   return (
     <header className="top-bar">
       <div className="brand-chip glass-panel">
+        <img
+          src="/icon-192.png"
+          alt=""
+          aria-hidden="true"
+          width={28}
+          height={28}
+          className="brand-icon"
+        />
         {language === 'en' ? (
           <h1 className="brand-title brand-title-stacked">
             <span>{t(language, 'appTitleLine1')}</span>
